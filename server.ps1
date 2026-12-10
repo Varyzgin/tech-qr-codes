@@ -49,7 +49,12 @@ try {
         $pretty = $parsed | ConvertTo-Json -Depth 10
         $temp = Join-Path $PSScriptRoot 'Журнал ID.tmp'
         [System.IO.File]::WriteAllText($temp, $pretty, $utf8)
-        if ([System.IO.File]::Exists($journal)) { [System.IO.File]::Replace($temp, $journal, $null) } else { [System.IO.File]::Move($temp, $journal) }
+        if ([System.IO.File]::Exists($journal)) {
+          # Windows PowerShell may convert $null to an invalid empty backup path.
+          $backup = Join-Path $PSScriptRoot ('Журнал ID.backup-' + [guid]::NewGuid().ToString('N') + '.tmp')
+          [System.IO.File]::Replace($temp, $journal, $backup)
+          try { [System.IO.File]::Delete($backup) } catch { }
+        } else { [System.IO.File]::Move($temp, $journal) }
         $bytes = $utf8.GetBytes('OK')
       } else { $status = '404 Not Found'; $bytes = $utf8.GetBytes('Not found') }
       $response = "HTTP/1.1 $status`r`nContent-Type: $contentType`r`nContent-Length: $($bytes.Length)`r`nCache-Control: no-store`r`nConnection: close`r`nX-Content-Type-Options: nosniff`r`n`r`n"
