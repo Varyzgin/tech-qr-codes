@@ -120,6 +120,9 @@ then
 fi
 REPORT_NAME="${COMPUTER_ID}_$(date +%Y%m%d_%H%M%S).json"
 if cp -- "$OUT" "$DESTINATION/$REPORT_NAME"; then
+    if [ "$(id -u)" = 0 ] && [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
+        chown "$SUDO_UID:$SUDO_GID" "$DESTINATION/$REPORT_NAME" || printf 'Could not change report ownership; check access to the saved file.\n' >&2
+    fi
     rm -f -- "$OUT"
     printf 'Report saved: %s\n' "$DESTINATION/$REPORT_NAME"
 else
