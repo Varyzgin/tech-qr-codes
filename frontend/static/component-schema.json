@@ -1,0 +1,177 @@
+{
+  "system": {
+    "title": "Компьютер и корпус",
+    "single": true,
+    "fields": {
+      "version": "Версия системы",
+      "uuid": "UUID",
+      "asset_tag": "Метка устройства",
+      "chassis_manufacturer": "Производитель корпуса",
+      "chassis_serial_number": "Серийный номер корпуса",
+      "domain": "Домен",
+      "domain_joined": "В домене",
+      "current_user": "Текущий пользователь"
+    }
+  },
+  "bios": {
+    "title": "BIOS / UEFI",
+    "single": true,
+    "fields": {
+      "manufacturer": "Производитель",
+      "version": "Версия",
+      "release_date": "Дата выпуска",
+      "boot_mode": "Режим загрузки"
+    }
+  },
+  "motherboard": {
+    "title": "Материнская плата",
+    "single": true,
+    "fields": {
+      "manufacturer": "Производитель",
+      "model": "Модель",
+      "version": "Версия",
+      "serial_number": "Серийный номер"
+    }
+  },
+  "operating_system": {
+    "title": "Операционная система",
+    "single": true,
+    "fields": {
+      "name": "Название",
+      "version": "Версия",
+      "build": "Сборка",
+      "architecture": "Архитектура",
+      "installed_at": "Дата установки"
+    }
+  },
+  "processors": {
+    "title": "Процессоры",
+    "fields": {
+      "model": "Модель",
+      "manufacturer": "Производитель",
+      "cores": "Физические ядра",
+      "logical_processors": "Логические процессоры",
+      "max_speed_mhz": "Максимальная частота, МГц"
+    }
+  },
+  "memory": {
+    "title": "Оперативная память: общий объём",
+    "single": true,
+    "fields": {
+      "total_bytes": "Объём, байт"
+    }
+  },
+  "memory_modules": {
+    "title": "Модули памяти",
+    "fields": {
+      "slot": "Слот",
+      "manufacturer": "Производитель",
+      "part_number": "Модель / номер детали",
+      "serial_number": "Серийный номер",
+      "capacity_bytes": "Объём, байт",
+      "smbios_type": "Тип памяти / код SMBIOS",
+      "rated_speed_mts": "Номинальная скорость, MT/s",
+      "configured_speed_mts": "Текущая скорость, MT/s"
+    }
+  },
+  "storage": {
+    "title": "Накопители",
+    "fields": {
+      "model": "Модель",
+      "serial_number": "Серийный номер",
+      "capacity_bytes": "Объём, байт",
+      "interface": "Интерфейс",
+      "media_type": "Тип носителя",
+      "health": "Состояние накопителя"
+    }
+  },
+  "graphics": {
+    "title": "Видеокарты",
+    "fields": {
+      "model": "Модель",
+      "driver_version": "Версия драйвера",
+      "current_resolution": "Текущее разрешение"
+    }
+  },
+  "monitors": {
+    "title": "Обнаруженные мониторы",
+    "fields": {
+      "manufacturer": "Производитель",
+      "model": "Модель",
+      "serial_number": "Серийный номер",
+      "active": "Активен",
+      "connection_type_code": "Код подключения"
+    }
+  },
+  "network": {
+    "title": "Сетевые адаптеры",
+    "fields": {
+      "name": "Название",
+      "mac_address": "MAC-адрес",
+      "speed_bps": "Скорость, бит/с",
+      "connected": "Подключён"
+    }
+  },
+  "network_addresses": {
+    "title": "Сетевые адреса",
+    "fields": {
+      "adapter_index": "Номер адаптера выше",
+      "address": "IP-адрес",
+      "subnet_mask": "Маска подсети"
+    }
+  },
+  "printers": {
+    "title": "Обнаруженные принтеры",
+    "fields": {
+      "name": "Название",
+      "driver": "Драйвер",
+      "port": "Порт",
+      "default": "По умолчанию",
+      "shared": "Общий доступ"
+    }
+  },
+  "audio": {
+    "title": "Аудиоустройства",
+    "fields": {
+      "name": "Название",
+      "manufacturer": "Производитель",
+      "status": "Статус"
+    }
+  },
+  "cameras": {
+    "title": "Камеры",
+    "fields": {
+      "name": "Название",
+      "device_id": "ID устройства",
+      "status": "Статус"
+    }
+  },
+  "software": {
+    "title": "Установленное ПО",
+    "fields": {
+      "name": "Название",
+      "version": "Версия",
+      "publisher": "Издатель"
+    }
+  },
+  "chassis_types": {
+    "title": "Типы корпуса",
+    "fields": {
+      "type_code": "Код типа корпуса"
+    }
+  },
+  "collection": {
+    "title": "Сведения о сборе",
+    "single": true,
+    "fields": {
+      "schema_version": "Версия формата",
+      "collected_at": "Дата и время сбора"
+    }
+  },
+  "collection_errors": {
+    "title": "Ошибки сбора",
+    "fields": {
+      "message": "Сообщение"
+    }
+  }
+}

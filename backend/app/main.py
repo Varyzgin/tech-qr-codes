@@ -18,10 +18,17 @@ ROOT = Path(__file__).parent
 FRONTEND = ROOT.parent / 'frontend'
 if not FRONTEND.exists(): FRONTEND = ROOT.parent.parent / 'frontend'
 
+COMPONENTS = json.loads((FRONTEND / 'static' / 'component-schema.json').read_text(encoding='utf-8'))
+
 def db(): return psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row)
 @asynccontextmanager
 async def lifespan(app):
-    with db() as c: c.execute((ROOT / 'schema.sql').read_text())
+    with db() as c:
+        c.execute((ROOT / 'schema.sql').read_text())
+        c.execute('ALTER TABLE computers ADD COLUMN IF NOT EXISTS components_saved boolean NOT NULL DEFAULT false')
+        for name, spec in COMPONENTS.items():
+            columns = ','.join('"'+field+'" text NOT NULL DEFAULT \'\'' for field in spec['fields'])
+            c.execute('CREATE TABLE IF NOT EXISTS computer_'+name+' (computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE, position integer NOT NULL, '+columns+', PRIMARY KEY(computer_id,position))')
     yield
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SessionMiddleware, secret_key=os.environ['SESSION_SECRET'], same_site='strict', https_only=os.getenv('HTTPS_ONLY') == 'true')
@@ -92,6 +99,8 @@ def get(item_id: str, request: Request):
         label=c.execute('SELECT * FROM labels WHERE id=%s',(item_id,)).fetchone()
         if not label: raise HTTPException(404,'ID не выпускался')
         label['data']=c.execute('SELECT * FROM '+TABLES[label['kind']]+' WHERE id=%s',(item_id,)).fetchone()
+        if label['kind']=='computer' and label['data'] and label['data']['components_saved']:
+            label['data']['components']={name:c.execute('SELECT '+','.join('"'+f+'"' for f in spec['fields'])+' FROM computer_'+name+' WHERE computer_id=%s ORDER BY position',(item_id,)).fetchall() for name,spec in COMPONENTS.items()}
         return label
 class Values(BaseModel): data: dict[str, Any]
 @app.put('/api/labels/{item_id}')
@@ -101,12 +110,20 @@ def save(item_id: str, payload: Values, request: Request):
         label=c.execute('SELECT * FROM labels WHERE id=%s FOR UPDATE',(item_id,)).fetchone()
         if not label: raise HTTPException(404,'ID не выпускался')
         kind=label['kind']; data=payload.data
-        unknown=set(data)-set(FIELDS[kind])
+        unknown=set(data)-set(FIELDS[kind])-({'components'} if kind=='computer' else set())
         if unknown: raise HTTPException(422,'Неизвестные поля: '+', '.join(unknown))
         if kind == 'room' and (not str(data.get('building','')).strip() or not str(data.get('floor','')).strip()): raise HTTPException(422,'Заполните корпус и этаж')
         if kind == 'computer' and data.get('report') is not None:
             if not isinstance(data['report'],dict) or data['report'].get('inventory_id') != item_id: raise HTTPException(422,'ID отчёта не совпадает с карточкой')
             if len(json.dumps(data['report'],ensure_ascii=False).encode()) > 5_000_000: raise HTTPException(413,'Отчёт больше 5 МБ')
+        components=data.get('components') if kind=='computer' else None
+        if components is not None:
+            if not isinstance(components,dict) or set(components)!=set(COMPONENTS): raise HTTPException(422,'Некорректный список разделов компонентов')
+            for name, spec in COMPONENTS.items():
+                rows=components[name]
+                if not isinstance(rows,list) or len(rows)>(1 if spec.get('single') else 10000): raise HTTPException(422,'Некорректное количество записей: '+name)
+                for row in rows:
+                    if not isinstance(row,dict) or set(row)!=set(spec['fields']) or any(not isinstance(v,str) or len(v)>4000 for v in row.values()): raise HTTPException(422,'Некорректные поля компонента: '+name)
         values=[]
         for field in FIELDS[kind]:
             value=data.get(field)
@@ -130,6 +147,13 @@ def save(item_id: str, payload: Values, request: Request):
         try:
             c.execute('INSERT INTO '+table+' (id,'+','.join(fields)+') VALUES ('+','.join(['%s']*(len(fields)+1))+') ON CONFLICT(id) DO UPDATE SET '+','.join(f+'=excluded.'+f for f in fields),[item_id]+values)
         except psycopg.errors.ForeignKeyViolation: raise HTTPException(422,'Указанный связанный объект не заполнен или не существует')
+        if components is not None:
+            for name,spec in COMPONENTS.items():
+                c.execute('DELETE FROM computer_'+name+' WHERE computer_id=%s',(item_id,))
+                fields=list(spec['fields'])
+                query='INSERT INTO computer_'+name+' (computer_id,position,'+','.join('"'+f+'"' for f in fields)+') VALUES ('+','.join(['%s']*(len(fields)+2))+')'
+                for pos,row in enumerate(components[name]): c.execute(query,[item_id,pos]+[row[f].strip() for f in fields])
+            c.execute('UPDATE computers SET components_saved=true WHERE id=%s',(item_id,))
     return {'ok':True}
 @app.get('/api/options')
 def options(request: Request):
