@@ -1,6 +1,7 @@
 #!/bin/bash
 # Local, read-only inventory. Python 3 and optional system tools must already be installed.
 umask 077
+if [ "$(id -u)" -ne 0 ]; then printf 'Administrator rights are required. Run: sudo bash %s\n' "$0" >&2; exit 1; fi
 COMPUTER_ID="${1:-}"
 DESTINATION="${2:-}"
 if [ -z "$COMPUTER_ID" ]; then read -r -p 'Computer ID: ' COMPUTER_ID; fi

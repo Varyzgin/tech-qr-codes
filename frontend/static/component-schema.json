@@ -58,7 +58,7 @@
     "title": "Оперативная память: общий объём",
     "single": true,
     "fields": {
-      "total_bytes": "Объём, байт"
+      "total_bytes": "Объём, ГБ"
     }
   },
   "memory_modules": {
@@ -68,7 +68,7 @@
       "manufacturer": "Производитель",
       "part_number": "Модель / номер детали",
       "serial_number": "Серийный номер",
-      "capacity_bytes": "Объём, байт",
+      "capacity_bytes": "Объём, ГБ",
       "smbios_type": "Тип памяти / код SMBIOS",
       "rated_speed_mts": "Номинальная скорость, MT/s",
       "configured_speed_mts": "Текущая скорость, MT/s"
@@ -79,7 +79,7 @@
     "fields": {
       "model": "Модель",
       "serial_number": "Серийный номер",
-      "capacity_bytes": "Объём, байт",
+      "capacity_bytes": "Объём, ГБ",
       "interface": "Интерфейс",
       "media_type": "Тип носителя",
       "health": "Состояние накопителя"

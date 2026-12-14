@@ -34,14 +34,17 @@ function draw(data={}){
  }
  if(current.kind==='computer'){const legacy={...(data.details||{})};for(const k of ['os','cpu','memory_gb','storage'])if(data[k])legacy[k]=data[k];if(Object.keys(legacy).length){const old=document.createElement('details');old.className='component-section';const title=document.createElement('summary');title.textContent='Ранее сохранённые сводные сведения';const pre=document.createElement('pre');pre.textContent=JSON.stringify(legacy,null,2);old.append(title,pre);$('fields').append(old)}renderComponents();missing();}else $('hint').textContent='Поля со звёздочкой обязательны. Подсказки берутся из существующих карточек.'
 }
+// Values stay in bytes until the user actually edits a capacity field.
+function bytesToGb(value){if(value==='')return '';const n=Number(value);return Number.isFinite(n)&&n>=0?String(Math.round(n/1073741824*1000)/1000):value}
+function gbToBytes(value){const str=value.trim().replace(',','.');if(!str)return '';if(!/^\d+(?:\.\d+)?$/.test(str))return null;const n=Number(str)*1073741824;return Number.isSafeInteger(Math.round(n))&&n>=0?String(Math.round(n)):null}
 function renderComponents(){
  for(const [kind,spec] of Object.entries(componentSchema)){
-  const group=document.createElement('details');group.className='component-section';group.open=['operating_system','processors','memory','memory_modules','storage'].includes(kind);
+  const group=document.createElement('details');group.className='component-section';group.open=true;
   const summary=document.createElement('summary');summary.textContent=`${spec.title} (${componentValues[kind].length})`;group.append(summary);
   const rows=document.createElement('div');group.append(rows);
   function displayRows(){rows.replaceChildren();summary.textContent=`${spec.title} (${componentValues[kind].length})`;
    componentValues[kind].forEach((row,index)=>{const box=document.createElement('div');box.className='component-row';const title=document.createElement('strong');title.textContent=spec.single?'Данные':`Запись ${index+1}`;box.append(title);const grid=document.createElement('div');grid.className='field-grid';
-    for(const [key,caption] of Object.entries(spec.fields)){const label=document.createElement('label');label.textContent=caption;const input=document.createElement('input');input.value=row[key];input.placeholder='Не определено';input.addEventListener('input',()=>{row[key]=input.value});label.append(input);grid.append(label)}box.append(grid);
+    for(const [key,caption] of Object.entries(spec.fields)){const label=document.createElement('label');label.textContent=caption;const input=document.createElement('input');const isCapacity=(key==='capacity_bytes'||key==='total_bytes');input.value=isCapacity?bytesToGb(row[key]):row[key];input.placeholder='Не определено';if(isCapacity)input.inputMode='decimal';input.addEventListener('input',()=>{if(!isCapacity){row[key]=input.value;return}const result=gbToBytes(input.value);input.setCustomValidity(result===null?'Укажите неотрицательное число в ГБ':'');if(result!==null)row[key]=result});label.append(input);grid.append(label)}box.append(grid);
     if(!spec.single){const remove=document.createElement('button');remove.type='button';remove.textContent='Удалить запись';remove.onclick=()=>{componentValues[kind].splice(index,1);displayRows()};box.append(remove)}rows.append(box)
    });
   }
@@ -58,14 +61,15 @@ async function downloadScript(os){
   try {
     if(!current || current.kind!=='computer' || !/^[A-Za-z0-9_-]+$/.test(current.id)) throw Error('Некорректный ID компьютера');
     const id=current.id;
-    const response=await fetch(`/static/inventory_${os==='windows'?'windows.ps1':'linux.sh'}`);
+    const response=await fetch(`/static/inventory_${os==='windows'?'windows.ps1':'linux.sh'}`,{cache:'no-store'});
     if(!response.ok) throw Error('Не удалось скачать скрипт');
     let source=await response.text();
     const marker=os==='windows'?'param([string]$ComputerId, [string]$Destination)':'COMPUTER_ID="${1:-}"';
     if(!source.includes(marker)) throw Error('Не удалось подготовить скрипт для ID');
     const replacement=os==='windows'?`param([string]$Destination)\n$ComputerId = '${id}'`:`COMPUTER_ID='${id}'`;
     source=source.replace(marker,replacement);
-    const blob=new Blob([source],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    if(os==='linux')source=source.replace(/\r\n?/g,'\n');
+    const blob=new Blob([new TextEncoder().encode(source)],{type:'application/octet-stream'}),url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download=scriptName(id,os);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   } catch(e){error(e)}
 }
