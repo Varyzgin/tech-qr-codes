@@ -1,0 +1,40 @@
+LINUX
+
+sudo apt-get update
+sudo apt-get install dmidecode
+
+Первая команда обновит список пакетов, вторая установит утилиту. Потребуются права администратора и доступ к настроенному репозиторию.
+Один раз замените ВАШ_ПАРОЛЬ на пароль SMB. Для каждого компьютера меняйте только K00002.
+Откройте терминал в папке со скриптом и выполните команду:
+
+sudo bash -c 'mkdir -p /mnt/inventory && PASSWD=QQqq1234 mount -t cifs "//192.168.22.250/share" /mnt/inventory -o "username=mda,domain=nodkb.local,file_mode=0644,dir_mode=0755" && bash ./inventory_linux.sh "K00002" "/mnt/inventory/HospitalITProjects/Inventorization/Data/Computers"'
+
+Для подключения необходим установленный пакет cifs-utils. Если ресурс уже подключён к /mnt/inventory, повторное подключение может завершиться ошибкой.
+
+
+WINDOWS
+Откройте PowerShell от имени администратора. Сначала выполните только следующую строку. Когда появится запрос, перетащите файл inventory_windows.ps1 в окно PowerShell и нажмите Enter:
+
+$scriptPath = (Read-Host 'Путь к inventory_windows.ps1').Trim().Trim("'", '"')
+
+После этого вставьте и выполните весь следующий блок. Скрипт запросит инвентарный номер компьютера:
+
+if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) { Write-Error 'Файл скрипта не найден. Проверьте путь.' } else {
+    $drive = Get-PSDrive -Name INV -ErrorAction SilentlyContinue
+    if ($drive -and $drive.Root -ne '\\192.168.22.250\share') { Write-Error 'INV уже указывает на другой ресурс. Проверьте Get-PSDrive INV.' }
+    else {
+        if (-not $drive) {
+            $cred = Get-Credential -UserName 'nodkb.local\mda' -Message 'Введите пароль для сетевого ресурса'
+            New-PSDrive -Name INV -PSProvider FileSystem -Root '\\192.168.22.250\share' -Credential $cred -ErrorAction Stop | Out-Null
+        }
+        $destination = 'INV:\HospitalITProjects\Inventorization\Data\Computers'
+        if (-not (Test-Path -LiteralPath $destination -PathType Container)) { Write-Error 'Папка назначения недоступна. Проверьте подключение и путь.' }
+        else {
+            Set-ExecutionPolicy -Scope Process Bypass -Force
+            & $scriptPath -Destination $destination
+        }
+    }
+}
+
+Если потребуется подтвердить запуск, убедитесь, что используете доверенный файл. Политика выполнения меняется только для текущего процесса PowerShell. Если подключение INV уже существует, используются его текущие учётные данные. На ввод ID скрипт ответит запросом Computer ID; введите, например, K00001.
+Имя отчёта: ID_годмесяцдень_часыминутысекунды.json. Если копирование не удалось, сценарий покажет путь к локальной временной копии.
