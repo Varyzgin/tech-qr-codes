@@ -54,7 +54,7 @@ FIELDS = {
  'monitor': ['computer_id','manufacturer','model','serial_number','inventory_number','responsible','condition','notes'],
  'printer': ['room_id','model','is_mfu','inventory_number','responsible','condition','notes']}
 TABLES = {'room':'rooms','computer':'computers','monitor':'monitors','printer':'printers'}
-PREFIX = {'room':'R','computer':'K','monitor':'M','printer':'P'}
+PREFIX = {'room':'','computer':'C','monitor':'M','printer':'P'}
 class Batch(BaseModel):
     kind: Literal['room','computer','monitor','printer']
     count: int = Field(ge=1,le=100)
@@ -62,11 +62,22 @@ class Batch(BaseModel):
 def issue(data: Batch, request: Request):
     auth(request)
     with db() as c:
-        ids=[]
-        for _ in range(data.count):
-            n=c.execute("SELECT nextval('inventory_number_seq') AS n").fetchone()['n']
-            item=c.execute('INSERT INTO labels(id,kind) VALUES (%s,%s) RETURNING *',(PREFIX[data.kind]+str(n).zfill(5),data.kind)).fetchone(); ids.append(item)
-        return ids
+        # Serialise issuers across app instances, then sample only unissued IDs.
+        c.execute('SELECT pg_advisory_xact_lock(%s)', (71324861,))
+        width = 4 if data.kind == 'room' else 5
+        maximum = 10 ** width - 1
+        candidates = c.execute("""
+            SELECT candidate FROM (
+                SELECT %s || lpad(n::text, %s, '0') AS candidate
+                FROM generate_series(0, %s) AS n
+            ) AS pool
+            WHERE NOT EXISTS (SELECT 1 FROM labels WHERE id = pool.candidate)
+            ORDER BY random() LIMIT %s
+        """, (PREFIX[data.kind], width, maximum, data.count)).fetchall()
+        if len(candidates) < data.count:
+            raise HTTPException(409, 'Недостаточно свободных ID этого типа')
+        return [c.execute('INSERT INTO labels(id,kind) VALUES (%s,%s) RETURNING *',
+                          (row['candidate'],data.kind)).fetchone() for row in candidates]
 @app.get('/api/labels')
 def labels(request: Request):
     auth(request)
