@@ -50,7 +50,7 @@ def logout(request: Request):
 
 FIELDS = {
  'room': ['building','floor','department','name'],
- 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','notes','hostname','manufacturer','model','serial_number','os','cpu','memory_gb','storage','report'],
+ 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','notes','hostname','manufacturer','model','serial_number','os','cpu','memory_gb','storage','report','details'],
  'monitor': ['computer_id','manufacturer','model','serial_number','inventory_number','responsible','condition','notes'],
  'printer': ['room_id','model','is_mfu','inventory_number','responsible','condition','notes']}
 TABLES = {'room':'rooms','computer':'computers','monitor':'monitors','printer':'printers'}
@@ -111,6 +111,12 @@ def save(item_id: str, payload: Values, request: Request):
         for field in FIELDS[kind]:
             value=data.get(field)
             if field == 'report': value=Jsonb(value) if value is not None else None
+            elif field == 'details':
+                allowed = {'memory_modules','motherboard','bios_info','graphics_info','network_info','monitors_info','cpu_info','os_info'}
+                if value is None: value = {}
+                if not isinstance(value,dict) or set(value)-allowed or any(not isinstance(v,str) or len(v)>12000 for v in value.values()):
+                    raise HTTPException(422,'Некорректные данные компонентов')
+                value=Jsonb(value)
             elif field == 'is_mfu':
                 if value is not None and not isinstance(value,bool): raise HTTPException(422,'МФУ: ожидается да или нет')
                 value=bool(value)
@@ -129,4 +135,4 @@ def save(item_id: str, payload: Values, request: Request):
 def options(request: Request):
     auth(request)
     with db() as c:
-        return {name:c.execute('SELECT id,'+','.join(f for f in FIELDS[name] if f != 'report')+' FROM '+table+' ORDER BY id').fetchall() for name,table in TABLES.items()}
+        return {name:c.execute('SELECT id,'+','.join(f for f in FIELDS[name] if f not in ('report','details'))+' FROM '+table+' ORDER BY id').fetchall() for name,table in TABLES.items()}

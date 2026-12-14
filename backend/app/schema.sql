@@ -28,3 +28,5 @@ CREATE TABLE IF NOT EXISTS monitors (
  manufacturer text NOT NULL DEFAULT '', model text NOT NULL DEFAULT '', serial_number text NOT NULL DEFAULT '',
  inventory_number text NOT NULL DEFAULT '', responsible text NOT NULL DEFAULT '', condition text NOT NULL DEFAULT '', notes text NOT NULL DEFAULT ''
 );
+
+ALTER TABLE computers ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}'::jsonb;
