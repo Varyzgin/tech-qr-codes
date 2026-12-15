@@ -30,6 +30,17 @@ def parse_sections(sections, put):
       'audio':('audio',{'name':'Name','manufacturer':'Manufacturer','status':'Status'}),
       'cameras':('cameras',{'name':'Name','device_id':'DeviceID','status':'Status'})}
     for kind,(source,fields) in mappings.items(): put(kind,[{key:pick(row,field) for key,field in fields.items()} for row in data.get(source,[])])
+    modules=[]
+    for row in data.get('memory', []):
+        fields={'slot':'DeviceLocator','manufacturer':'Manufacturer','part_number':'PartNumber','serial_number':'SerialNumber','capacity_bytes':'Capacity','smbios_type':'SMBIOSMemoryType','rated_speed_mts':'Speed','configured_speed_mts':'ConfiguredClockSpeed'}
+        module={key:pick(row,value) for key,value in fields.items()}
+        module['smbios_type']={'20':'DDR','21':'DDR2','24':'DDR3','26':'DDR4','34':'DDR5'}.get(module['smbios_type'],module['smbios_type'])
+        for key,source in [('minimum_voltage_v','MinVoltage'),('maximum_voltage_v','MaxVoltage'),('configured_voltage_v','ConfiguredVoltage')]:
+            value=pick(row,source)
+            if value.isdigit() and int(value)>0: module[key]=str(int(value)/1000).rstrip('0').rstrip('.')
+        modules.append(module)
+    put('memory_modules', modules)
+    put('graphics',[{'model':pick(row,'Name'),'driver_version':pick(row,'DriverVersion')} for row in data.get('graphics',[]) if not re.search(r'virtual|parsec|remote|indirect',pick(row,'Name'),re.I)])
     disks=[]
     physical=data.get('physical_disks', [])
     for row in data.get('disks', []):
@@ -42,7 +53,7 @@ def parse_sections(sections, put):
         disk=matches[0] if len(matches)==1 else {}
         disks.append({'model':pick(row,'Model'),'serial_number':pick(row,'SerialNumber'),
             'capacity_bytes':pick(row,'Size'),'interface':pick(disk,'BusType') or pick(row,'InterfaceType'),
-            'media_type':pick(disk,'MediaType'),'health':pick(disk,'HealthStatus')})
+            'media_type':pick(disk,'MediaType'),'health':pick(disk,'HealthStatus'),'manufacturer':pick(disk,'Manufacturer')})
     put('storage',disks)
     statuses={'0':'Отключён','1':'Подключение','2':'Подключён','3':'Отключение','4':'Оборудование отсутствует','5':'Оборудование отключено','6':'Ошибка оборудования','7':'Кабель отключён','8':'Аутентификация','9':'Аутентификация успешна','10':'Ошибка аутентификации','11':'Недопустимый адрес','12':'Требуется авторизация'}
     adapters=[]
@@ -52,6 +63,12 @@ def parse_sections(sections, put):
         status=pick(row,'NetConnectionStatus')
         if pick(row,'NetEnabled').lower() == 'false': status='0'
         adapters.append({'name':pick(row,'Name'),'mac_address':pick(row,'MACAddress'),'speed_bps':speed,'connected':statuses.get(status,status)})
+    routes=data.get('network_routes', [])
+    valid=[r for r in routes if pick(r,'InterfaceIndex').isdigit() and pick(r,'RouteMetric').isdigit() and pick(r,'InterfaceMetric').isdigit()]
+    if valid:
+        best=min(int(pick(r,'RouteMetric'))+int(pick(r,'InterfaceMetric')) for r in valid)
+        indexes={pick(r,'InterfaceIndex') for r in valid if int(pick(r,'RouteMetric'))+int(pick(r,'InterfaceMetric'))==best}
+        for adapter,row in zip(adapters,data.get('network', [])): adapter['primary']='Да' if pick(row,'InterfaceIndex') in indexes else 'Нет'
     put('network',adapters)
     def decode_wmi(value):
         try: return bytes(int(x) for x in re.findall(r'\d+',value) if int(x)!=0).decode('ascii','replace').strip()

@@ -25,6 +25,14 @@ class RawParserTests(unittest.TestCase):
         self.assertEqual(components['network'][0]['connected'], 'Отключён')
         self.assertEqual(components['network'][0]['speed_bps'], '')
 
+    def test_linux_network_links_without_ip(self):
+        text = report('linux', {'network_links': '1: lo: <LOOPBACK> mtu 65536 link/loopback 00:00:00:00:00:00\n2: eth0: <UP> mtu 1500 link/ether aa:bb:cc:dd:ee:ff brd ff:ff:ff:ff:ff:ff\n3: wlan0: <DOWN> mtu 1500 link/ether 12:34:56:78:9a:bc',
+            'network': '2: eth0 inet 192.168.1.5/24 scope global eth0', 'network_routes': 'default via 192.168.1.1 dev eth0 metric 100'})
+        components = parse(text, SCHEMA)['components']
+        self.assertEqual([(x['name'], x['mac_address']) for x in components['network']], [('eth0', 'AA:BB:CC:DD:EE:FF'), ('wlan0', '12:34:56:78:9A:BC')])
+        self.assertEqual(components['network_addresses'][0]['adapter_index'], '1')
+        self.assertEqual([x['primary'] for x in components['network']], ['Да', 'Нет'])
+
     def test_linux_cores_audio_and_addresses(self):
         text = report('linux', {'cpu': 'CPU(s): 4', 'dmi_processor': 'Status: Populated, Enabled\nCore Count: 4',
             'network': '2: eth0 inet 192.168.1.5/24 scope global eth0',

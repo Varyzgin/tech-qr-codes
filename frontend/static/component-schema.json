@@ -71,7 +71,10 @@
       "capacity_bytes": "Объём, ГБ",
       "smbios_type": "Тип памяти / код SMBIOS",
       "rated_speed_mts": "Номинальная скорость, MT/s",
-      "configured_speed_mts": "Текущая скорость, MT/s"
+      "configured_speed_mts": "Текущая скорость, MT/s",
+      "minimum_voltage_v": "Минимальное напряжение, В",
+      "maximum_voltage_v": "Максимальное напряжение, В",
+      "configured_voltage_v": "Текущее напряжение, В"
     }
   },
   "storage": {
@@ -82,7 +85,9 @@
       "capacity_bytes": "Объём, ГБ",
       "interface": "Интерфейс",
       "media_type": "Тип носителя",
-      "health": "Состояние накопителя"
+      "health": "Состояние накопителя",
+      "manufacturer": "Производитель",
+      "power_on_hours": "Наработка, часов"
     }
   },
   "graphics": {
@@ -90,7 +95,8 @@
     "fields": {
       "model": "Модель",
       "driver_version": "Версия драйвера",
-      "current_resolution": "Текущее разрешение"
+      "current_resolution": "Текущее разрешение",
+      "gpu_type": "Тип: встроенная / дискретная"
     }
   },
   "monitors": {
@@ -109,7 +115,8 @@
       "name": "Название",
       "mac_address": "MAC-адрес",
       "speed_bps": "Скорость, бит/с",
-      "connected": "Подключён"
+      "connected": "Подключён",
+      "primary": "Основной маршрут IPv4"
     }
   },
   "network_addresses": {

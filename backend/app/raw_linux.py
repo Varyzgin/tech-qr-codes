@@ -28,7 +28,7 @@ def parse_sections(sections, put):
         if not x.get('size') or x['size'] in ('No Module Installed','Not Installed'): continue
         size=re.match(r'(\d+)\s+(KB|MB|GB|TB)',x['size'],re.I);capacity=str(int(size.group(1))*({'KB':1024,'MB':1024**2,'GB':1024**3,'TB':1024**4}[size.group(2).upper()])) if size else ''
         speed=lambda key: (re.match(r'\d+',x.get(key,'')) or [''])[0]
-        modules.append({'slot':pick(x,'Locator'),'manufacturer':pick(x,'Manufacturer'),'part_number':pick(x,'Part Number'),'serial_number':pick(x,'Serial Number'),'capacity_bytes':capacity,'smbios_type':pick(x,'Type'),'rated_speed_mts':speed('speed'),'configured_speed_mts':speed('configured memory speed') or speed('configured clock speed')})
+        modules.append({'slot':pick(x,'Locator'),'manufacturer':pick(x,'Manufacturer'),'part_number':pick(x,'Part Number'),'serial_number':pick(x,'Serial Number'),'capacity_bytes':capacity,'smbios_type':pick(x,'Type'),'rated_speed_mts':speed('speed'),'configured_speed_mts':speed('configured memory speed') or speed('configured clock speed'),'minimum_voltage_v':pick(x,'Minimum Voltage').removesuffix(' V'),'maximum_voltage_v':pick(x,'Maximum Voltage').removesuffix(' V'),'configured_voltage_v':pick(x,'Configured Voltage').removesuffix(' V')})
     put('memory_modules',modules)
     code=clean(body('chassis_type'))
     if code.isdigit(): put('chassis_types',[{'type_code':code}])
@@ -44,6 +44,13 @@ def parse_sections(sections, put):
         if re.search(r'\b(?:VGA compatible controller|3D controller|Display controller)\b',line,re.I): graphics.append({'model':line.strip()})
     put('graphics',graphics)
     networks=[]; addresses=[];index={}
+    for line in body('network_links').splitlines():
+        match=re.match(r'\d+:\s+([^:]+):.*?\blink/ether\s+([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b', line, re.I)
+        if not match: continue
+        name=match.group(1).split('@')[0]
+        if name == 'lo' or name in index: continue
+        index[name]=len(networks)+1
+        networks.append({'name':name,'mac_address':match.group(2).upper()})
     for line in body('network').splitlines():
         m=re.match(r'\d+:\s+(\S+)\s+inet6?\s+(\S+)',line)
         if not m: continue
@@ -54,6 +61,16 @@ def parse_sections(sections, put):
             addr=ipaddress.ip_interface(m.group(2))
             addresses.append({'adapter_index':str(index[name]),'address':str(addr.ip),'subnet_mask':str(addr.network.netmask) if addr.version==4 else str(addr.network.prefixlen)})
         except ValueError: pass
+    routes=[]
+    for line in body('network_routes').splitlines():
+        dev=re.search(r'(?:^|\s)dev\s+(\S+)',line)
+        metric=re.search(r'(?:^|\s)metric\s+(\d+)',line)
+        if line.startswith('default ') and dev:
+            routes.append((int(metric.group(1)) if metric else 0, dev.group(1).split('@')[0]))
+    if routes:
+        best=min(metric for metric,_ in routes)
+        primary={name for metric,name in routes if metric==best}
+        for adapter in networks: adapter['primary']='Да' if adapter['name'] in primary else 'Нет'
     put('network',networks);put('network_addresses',addresses)
     printer=[]
     for line in body('printers').splitlines():

@@ -30,6 +30,8 @@ async def lifespan(app):
         for name, spec in COMPONENTS.items():
             columns = ','.join('"'+field+'" text NOT NULL DEFAULT \'\'' for field in spec['fields'])
             c.execute('CREATE TABLE IF NOT EXISTS computer_'+name+' (computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE, position integer NOT NULL, '+columns+', PRIMARY KEY(computer_id,position))')
+            for field in spec['fields']:
+                c.execute('ALTER TABLE computer_'+name+' ADD COLUMN IF NOT EXISTS "'+field+'" text NOT NULL DEFAULT \'\'')
     yield
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SessionMiddleware, secret_key=os.environ['SESSION_SECRET'], same_site='strict', https_only=os.getenv('HTTPS_ONLY') == 'true')

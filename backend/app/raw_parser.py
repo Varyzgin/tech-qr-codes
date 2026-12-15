@@ -22,7 +22,8 @@ def parse(text, components):
     def put(kind, rows):
         if kind in result: result[kind]=[{key:clean(row.get(key,'')) for key in components[kind]['fields']} for row in rows]
     errors=[{'message':f'{name}: код {status}; подробности в сыром отчёте'} for name,(_,status) in sections.items() if status]
-    put('collection',[{'schema_version':'raw-1','collected_at':collected}]);put('collection_errors',errors)
+    put('collection',[{'schema_version':'raw-1','collected_at':collected}])
+    put('collection_errors', [])
     main={}
     main = (raw_windows if os_name == 'windows' else raw_linux).parse_sections(sections, put)
-    return {'id':asset_id,'fields':main,'components':result}
+    return {'id':asset_id,'fields':main,'components':result,'errors':[item['message'] for item in errors]}

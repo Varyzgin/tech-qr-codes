@@ -32,6 +32,8 @@ export LC_ALL=C
  capture chassis_type cat /sys/class/dmi/id/chassis_type
  capture disks lsblk -P -b -d -o NAME,MODEL,SERIAL,SIZE,ROTA,TRAN
  capture graphics lspci -nn
+ capture network_routes ip -4 route show default
+ capture network_links ip -o link show
  capture network ip -o address show
  capture printers lpstat -v
  capture audio cat /proc/asound/cards

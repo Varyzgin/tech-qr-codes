@@ -39,6 +39,7 @@ try {
  Section graphics { Get-CimInstance Win32_VideoController -ErrorAction Stop | Format-List * }
  Section monitors { Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction Stop | Format-List * }
  Section network { Get-CimInstance Win32_NetworkAdapter -Filter 'PhysicalAdapter = TRUE' -ErrorAction Stop | Format-List * }
+ Section network_routes { Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | ForEach-Object { $i = Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction Stop; [pscustomobject]@{ InterfaceIndex = $_.InterfaceIndex; RouteMetric = $_.RouteMetric; InterfaceMetric = $i.InterfaceMetric } } | Format-List * }
  Section network_config { Get-CimInstance Win32_NetworkAdapterConfiguration -ErrorAction Stop | Format-List * }
  Section printers { Get-CimInstance Win32_Printer -ErrorAction Stop | Format-List * }
  Section audio { Get-CimInstance Win32_SoundDevice -ErrorAction Stop | Format-List * }
