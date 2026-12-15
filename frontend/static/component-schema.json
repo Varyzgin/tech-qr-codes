@@ -7,7 +7,7 @@
       "uuid": "UUID",
       "asset_tag": "Метка устройства",
       "chassis_manufacturer": "Производитель корпуса",
-      "chassis_serial_number": "Серийный номер корпуса",
+      "chassis_serial_number": "Серийный номер корпуса (SMBIOS)",
       "domain": "Домен",
       "domain_joined": "В домене",
       "current_user": "Текущий пользователь"

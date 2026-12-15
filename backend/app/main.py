@@ -26,6 +26,7 @@ async def lifespan(app):
     with db() as c:
         c.execute((ROOT / 'schema.sql').read_text())
         c.execute('ALTER TABLE computers ADD COLUMN IF NOT EXISTS components_saved boolean NOT NULL DEFAULT false')
+        c.execute('ALTER TABLE computers ADD COLUMN IF NOT EXISTS raw_report text')
         for name, spec in COMPONENTS.items():
             columns = ','.join('"'+field+'" text NOT NULL DEFAULT \'\'' for field in spec['fields'])
             c.execute('CREATE TABLE IF NOT EXISTS computer_'+name+' (computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE, position integer NOT NULL, '+columns+', PRIMARY KEY(computer_id,position))')
@@ -57,7 +58,7 @@ def logout(request: Request):
 
 FIELDS = {
  'room': ['building','floor','department','name'],
- 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','notes','hostname','manufacturer','model','serial_number','os','cpu','memory_gb','storage','report','details'],
+ 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','notes','hostname','manufacturer','model','serial_number','os','cpu','memory_gb','storage','report','details','raw_report'],
  'monitor': ['computer_id','manufacturer','model','serial_number','inventory_number','responsible','condition','notes'],
  'printer': ['room_id','model','is_mfu','inventory_number','responsible','condition','notes']}
 TABLES = {'room':'rooms','computer':'computers','monitor':'monitors','printer':'printers'}
@@ -102,6 +103,22 @@ def get(item_id: str, request: Request):
         if label['kind']=='computer' and label['data'] and label['data']['components_saved']:
             label['data']['components']={name:c.execute('SELECT '+','.join('"'+f+'"' for f in spec['fields'])+' FROM computer_'+name+' WHERE computer_id=%s ORDER BY position',(item_id,)).fetchall() for name,spec in COMPONENTS.items()}
         return label
+@app.post('/api/labels/{item_id}/parse-raw')
+async def parse_raw(item_id: str, request: Request):
+    auth(request)
+    from app.raw_parser import parse
+    with db() as c:
+        label=c.execute('SELECT kind FROM labels WHERE id=%s',(item_id,)).fetchone()
+        if not label or label['kind']!='computer': raise HTTPException(404,'Компьютер не найден')
+    body=await request.body()
+    if len(body)>5_000_000: raise HTTPException(413,'Отчёт больше 5 МБ')
+    try:
+        text=body.decode('utf-8-sig')
+        parsed=parse(text,COMPONENTS)
+    except (ValueError, UnicodeDecodeError) as e: raise HTTPException(422,str(e))
+    if parsed['id']!=item_id: raise HTTPException(422,'ID отчёта не совпадает с карточкой')
+    return parsed
+
 class Values(BaseModel): data: dict[str, Any]
 @app.put('/api/labels/{item_id}')
 def save(item_id: str, payload: Values, request: Request):
@@ -113,6 +130,12 @@ def save(item_id: str, payload: Values, request: Request):
         unknown=set(data)-set(FIELDS[kind])-({'components'} if kind=='computer' else set())
         if unknown: raise HTTPException(422,'Неизвестные поля: '+', '.join(unknown))
         if kind == 'room' and (not str(data.get('building','')).strip() or not str(data.get('floor','')).strip()): raise HTTPException(422,'Заполните корпус и этаж')
+        if kind == 'computer' and data.get('raw_report') is not None:
+            from app.raw_parser import HEADER
+            raw=data['raw_report']
+            if not isinstance(raw,str) or len(raw.encode('utf-8'))>5_000_000: raise HTTPException(413,'Неверный или слишком большой сырой отчёт')
+            header=HEADER.match(raw)
+            if not header or header.group(1)!=item_id: raise HTTPException(422,'ID отчёта не совпадает с карточкой')
         if kind == 'computer' and data.get('report') is not None:
             if not isinstance(data['report'],dict) or data['report'].get('inventory_id') != item_id: raise HTTPException(422,'ID отчёта не совпадает с карточкой')
             if len(json.dumps(data['report'],ensure_ascii=False).encode()) > 5_000_000: raise HTTPException(413,'Отчёт больше 5 МБ')
@@ -127,7 +150,8 @@ def save(item_id: str, payload: Values, request: Request):
         values=[]
         for field in FIELDS[kind]:
             value=data.get(field)
-            if field == 'report': value=Jsonb(value) if value is not None else None
+            if field == 'raw_report': value=value if value is not None else None
+            elif field == 'report': value=Jsonb(value) if value is not None else None
             elif field == 'details':
                 allowed = {'memory_modules','motherboard','bios_info','graphics_info','network_info','monitors_info','cpu_info','os_info'}
                 if value is None: value = {}
@@ -159,4 +183,4 @@ def save(item_id: str, payload: Values, request: Request):
 def options(request: Request):
     auth(request)
     with db() as c:
-        return {name:c.execute('SELECT id,'+','.join(f for f in FIELDS[name] if f not in ('report','details'))+' FROM '+table+' ORDER BY id').fetchall() for name,table in TABLES.items()}
+        return {name:c.execute('SELECT id,'+','.join(f for f in FIELDS[name] if f not in ('report','details','raw_report'))+' FROM '+table+' ORDER BY id').fetchall() for name,table in TABLES.items()}
