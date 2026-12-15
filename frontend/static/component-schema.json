@@ -75,7 +75,9 @@
       "name": "Название",
       "mac_address": "MAC-адрес",
       "address": "IP-адрес",
-      "subnet_mask": "Маска"
+      "subnet_mask": "Маска",
+      "connection_type": "Тип подключения",
+      "status": "Состояние"
     }
   }
 }

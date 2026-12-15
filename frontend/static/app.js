@@ -4,7 +4,7 @@ const groups={
  room:[['Расположение', [['building','Корпус *'],['floor','Этаж *'],['department','Отделение'],['name','Название кабинета']]]],
  computer:[
   ['Учёт и размещение',[['inventory_number','Инвентарный номер'],['room_id','Кабинет','room'],['responsible','Материально ответственное лицо'],['condition','Состояние']]],
-  ['Основные сведения',[['hostname','Имя компьютера'],['manufacturer','Производитель компьютера (если указан)'],['model','Модель компьютера (если указана)'],['serial_number','Серийный номер компьютера / корпуса (если указан)']]],['Принтер по умолчанию',[['default_printer_id','Принтер по умолчанию (необязательно)','printer']]]],
+  ['Основные сведения',[['hostname','Имя компьютера'],['model','Модель компьютера (если указана)'],['serial_number','Серийный номер компьютера / корпуса (если указан)']]],['Принтер по умолчанию',[['default_printer_id','Принтер по умолчанию (необязательно)','printer']]]],
  monitor:[['Подключение и устройство',[['computer_id','Подключён к компьютеру','computer'],['manufacturer','Производитель'],['model','Модель'],['serial_number','Серийный номер']]],['Учёт',[['inventory_number','Инвентарный номер'],['responsible','Материально ответственное лицо'],['condition','Состояние'],['notes','Примечание','textarea']]]],
  printer:[['Размещение и устройство',[['room_id','Кабинет','room'],['model','Модель'],['is_mfu','МФУ','bool']]],['Учёт',[['inventory_number','Инвентарный номер'],['responsible','Материально ответственное лицо'],['condition','Состояние'],['notes','Примечание','textarea']]]]};
 const specs=Object.fromEntries(Object.entries(groups).map(([k,sections])=>[k,sections.flatMap(([,fields])=>fields)]));
@@ -25,7 +25,7 @@ function draw(data={}){
  $('fields').replaceChildren();
  for(const [sectionTitle,fields] of groups[current.kind]){
   if(current.kind==='computer' && sectionTitle==='Принтер по умолчанию') continue;
-  const section=document.createElement('fieldset');section.className='form-section';const legend=document.createElement('legend');legend.textContent=sectionTitle;section.append(legend);const grid=document.createElement('div');grid.className='field-grid';
+  const section=document.createElement('div');section.className='form-section section-layout';const legend=document.createElement('h3');legend.textContent=sectionTitle;section.append(legend);const grid=document.createElement('div');grid.className='field-grid';
   for(const [key,title,type] of fields){const label=document.createElement('label');label.textContent=title;let input;
    if(['room','computer','printer'].includes(type)){input=document.createElement('select');fillSelect(input,options[type]||[],type)}
    else{input=document.createElement(type==='textarea'?'textarea':'input');if(type==='bool')input.type='checkbox';else if(type!=='textarea'){const list=document.createElement('datalist');list.id='suggest-'+key;const vals=new Set((options[current.kind]||[]).map(x=>x[key]).filter(v=>typeof v==='string'&&clean(v)));for(const value of vals)list.append(new Option(value));input.setAttribute('list',list.id);label.append(list)}}
@@ -33,30 +33,31 @@ function draw(data={}){
    input.addEventListener('input',missing);input.addEventListener('change',missing);label.append(input);grid.append(label)
   }section.append(grid);$('fields').append(section)
  }
- if(current.kind==='computer'){renderComponents();const printer=document.createElement('label');printer.textContent='Принтер по умолчанию (необязательно)';const select=document.createElement('select');select.id='f-default_printer_id';fillSelect(select,options.printer||[],'printer');select.value=data.default_printer_id||'';printer.append(select);$('fields').append(printer);missing();}else $('hint').textContent='Поля со звёздочкой обязательны. Подсказки берутся из существующих карточек.'
+ if(current.kind==='computer'){renderComponents();const printerSection=document.createElement('div');printerSection.className='form-section section-layout';const printerTitle=document.createElement('h3');printerTitle.textContent='Принтер';printerSection.append(printerTitle);const printer=document.createElement('label');printer.textContent='Принтер по умолчанию (необязательно)';const select=document.createElement('select');select.id='f-default_printer_id';fillSelect(select,options.printer||[],'printer');select.value=data.default_printer_id||'';printer.append(select);const printerGrid=document.createElement('div');printerGrid.className='field-grid';printerGrid.append(printer);printerSection.append(printerGrid);$('fields').append(printerSection);missing();}else $('hint').textContent='Поля со звёздочкой обязательны. Подсказки берутся из существующих карточек.'
 }
 // Values stay in bytes until the user actually edits a capacity field.
 function bytesToGb(value){if(value==='')return '';const n=Number(value);return Number.isFinite(n)&&n>=0?String(Math.round(n/1073741824*1000)/1000):value}
 function gbToBytes(value){const str=value.trim().replace(',','.');if(!str)return '';if(!/^\d+(?:\.\d+)?$/.test(str))return null;const n=Number(str)*1073741824;return Number.isSafeInteger(Math.round(n))&&n>=0?String(Math.round(n)):null}
 const chassisNames={1:'Другое',2:'Неизвестно',3:'Настольный компьютер',4:'Настольный компьютер, низкий корпус',5:'Плоский корпус',6:'Mini Tower',7:'Tower',8:'Переносной компьютер',9:'Ноутбук',10:'Ноутбук',11:'Карманный компьютер',12:'Док-станция',13:'Моноблок',14:'Компактный ноутбук',15:'Компактный корпус',17:'Серверный корпус',23:'Стоечный корпус',30:'Планшет',31:'Трансформер',32:'Съёмный экран',35:'Мини-ПК'};
 function renderComponents(){
+ let ramContent=null;
  const visible={motherboard:['manufacturer','model','serial_number'],processors:['model','cores','max_speed_mhz'],memory:['total_bytes'],memory_modules:['slot','capacity_bytes','smbios_type','rated_speed_mts'],storage:['model','capacity_bytes','interface','media_type','power_on_hours','health'],graphics:['model','gpu_type'],operating_system:['name','version','architecture'],network:['name','mac_address'],monitors:['manufacturer','model','serial_number','active']};
  for(const [kind,keys] of Object.entries(visible)){
   const spec=componentSchema[kind];
   if(kind==='network'){
-   const group=document.createElement('fieldset');group.className='form-section';const legend=document.createElement('legend');legend.textContent='Network';group.append(legend);
+   const group=document.createElement('div');group.className='form-section section-layout';const legend=document.createElement('h3');legend.textContent='Network';group.append(legend);const content=document.createElement('div');group.append(content);
    componentValues.network.forEach((adapter,index)=>{
 
     const box=document.createElement('div');box.className='component-row';const grid=document.createElement('div');grid.className='field-grid';
     const addr=adapter;
-    for(const [caption,obj,key] of [['Адаптер',adapter,'name'],['IP-адрес',addr,'address'],['Маска',addr,'subnet_mask'],['MAC',adapter,'mac_address']]){const label=document.createElement('label');label.textContent=caption;const input=document.createElement('input');input.value=obj[key]||'';input.placeholder='Не определено';input.addEventListener('input',()=>obj[key]=input.value);label.append(input);grid.append(label)}
-    box.append(grid);group.append(box);
+    for(const [caption,obj,key] of [['Адаптер',adapter,'name'],['Тип',adapter,'connection_type'],['Состояние',adapter,'status'],['IP-адрес',addr,'address'],['Маска',addr,'subnet_mask'],['MAC',adapter,'mac_address']]){const label=document.createElement('label');label.textContent=caption;const input=document.createElement('input');input.value=obj[key]||'';input.placeholder='Не определено';input.addEventListener('input',()=>obj[key]=input.value);label.append(input);grid.append(label)}
+    box.append(grid);content.append(box);
    });$('fields').append(group);continue;
   }
   if(kind==='processors'&&!componentValues[kind].length)componentValues[kind].push(blankRow(spec));
-  const group=document.createElement('details');group.className='component-section';group.open=true;
-  const summary=document.createElement('summary');group.append(summary);
-  const rows=document.createElement('div');group.append(rows);
+  const group=document.createElement('div');group.className='component-section section-layout';
+  const summary=document.createElement('h3');group.append(summary);
+  const content=document.createElement('div');group.append(content);const rows=document.createElement('div');content.append(rows);
   function displayRows(){rows.replaceChildren();const titles={motherboard:'Board',processors:'CPU',memory:'RAM',memory_modules:'RAM — модули',storage:'Disk',graphics:'GPU',operating_system:'OS',monitors:'Monitors'};const single=spec.single||kind==='processors';summary.textContent=(titles[kind]||spec.title)+(single?'':` (${componentValues[kind].length})`);
    let matches=componentValues[kind].map((row,index)=>({row,index}));
    if(kind==='processors')matches=matches.slice(0,1);
@@ -66,7 +67,7 @@ function renderComponents(){
     if(!spec.single&&kind!=='processors'){const remove=document.createElement('button');remove.type='button';remove.textContent='Удалить запись';remove.onclick=()=>{componentValues[kind].splice(index,1);displayRows()};box.append(remove)}rows.append(box)
    });
   }
-  displayRows();if(!spec.single&&kind!=='processors'){const add=document.createElement('button');add.type='button';add.textContent='Добавить запись';add.onclick=()=>{componentValues[kind].push(blankRow(spec));displayRows()};group.append(add)}$('fields').append(group)
+  displayRows();if(!spec.single&&kind!=='processors'){const add=document.createElement('button');add.type='button';add.textContent='Добавить запись';add.onclick=()=>{componentValues[kind].push(blankRow(spec));displayRows()};content.append(add)}if(kind==='memory'){ramContent=content;$('fields').append(group)}else if(kind==='memory_modules'&&ramContent){group.className='ram-modules';summary.textContent='Модули';ramContent.append(group)}else $('fields').append(group)
  }
 }
 async function open(id){try{$('collection-errors').textContent='';if(!id)throw Error('Выберите ID');const x=await api('/api/labels/'+encodeURIComponent(id));navigate(x.kind==='computer'?'computer':'manual');current=x;report=null;rawReport=null;$('editor').hidden=false;$('editor-title').textContent=names[x.kind];$('editor-id').textContent='ID: '+x.id;const data=x.data||{};if(x.kind==='computer'){componentValues=data.components || parseReport(report||{});for(const [kind,spec] of Object.entries(componentSchema))for(const row of componentValues[kind]||[])for(const key of Object.keys(spec.fields))if(row[key]===undefined||row[key]===null)row[key]='';}draw(data);if(x.kind==='computer'){$('computer-select').value=x.id;$('report-file').value='';$('script-id').textContent=x.id;setCommands(x.id);$('upload-area').hidden=false;$('report-preview').textContent=rawReport|| (report?'Ранее сохранённый JSON-отчёт (сырой вывод для него недоступен):\n'+JSON.stringify(report,null,2):'Отчёт не загружен')}else {$('manual-select').value=x.id;$('editor').scrollIntoView()}}catch(e){error(e)}}

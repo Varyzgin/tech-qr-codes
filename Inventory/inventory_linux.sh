@@ -34,6 +34,7 @@ export LC_ALL=C
  capture graphics lspci -nn
  capture network_routes ip -4 route show default
  capture network_physical sh -c 'for path in /sys/class/net/*; do [ -e "$path/device" ] && basename "$path"; done; true'
+ capture network_wireless sh -c 'for path in /sys/class/net/*; do [ -d "$path/wireless" ] && basename "$path"; done; true'
  capture network_links ip -o link show
  capture network ip -o address show
  capture printers lpstat -v

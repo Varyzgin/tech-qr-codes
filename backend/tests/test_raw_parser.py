@@ -32,6 +32,16 @@ class RawParserTests(unittest.TestCase):
         self.assertEqual(components['network'][0]['address'], '192.168.1.5')
         self.assertEqual(components['network'][1]['address'], '')
 
+    def test_model_and_linux_network_status(self):
+        text = report('linux', {'dmi_system': 'Manufacturer: Altos\nProduct Name: Altos T420',
+            'network_physical': 'eth0\nwlan0', 'network_wireless': 'wlan0',
+            'network_links': '2: eth0: <UP,LOWER_UP> mtu 1500 link/ether aa:bb:cc:dd:ee:ff\n3: wlan0: <BROADCAST> mtu 1500 link/ether 12:34:56:78:9a:bc',
+            'network': '2: eth0 inet 192.168.1.5/24 scope global eth0'})
+        parsed = parse(text, SCHEMA)
+        self.assertEqual(parsed['fields']['model'], 'Altos T420')
+        self.assertNotIn('manufacturer', parsed['fields'])
+        self.assertEqual([(x['connection_type'], x['status']) for x in parsed['components']['network']], [('Ethernet', 'Подключён'), ('Wireless', 'Отключён')])
+
     def test_linux_cores_audio_and_addresses(self):
         text = report('linux', {'cpu': 'CPU(s): 4', 'dmi_processor': 'Status: Populated, Enabled\nCore Count: 4',
             'network': '2: eth0 inet 192.168.1.5/24 scope global eth0',

@@ -25,6 +25,19 @@ def db(): return psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_ro
 async def lifespan(app):
     with db() as c:
         c.execute((ROOT / 'schema.sql').read_text())
+        c.execute("ALTER TABLE computer_network ADD COLUMN IF NOT EXISTS connection_type text NOT NULL DEFAULT ''")
+        c.execute("ALTER TABLE computer_network ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT ''")
+        # Fold the old manufacturer into the model before removing the redundant column.
+        c.execute("""DO $$ BEGIN
+          IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='computers' AND column_name='manufacturer') THEN
+            UPDATE computers SET model = CASE
+              WHEN trim(manufacturer) = '' THEN model
+              WHEN trim(model) = '' THEN trim(manufacturer)
+              WHEN position(lower(trim(manufacturer)) in lower(model)) > 0 THEN model
+              ELSE trim(manufacturer) || ' ' || trim(model) END;
+            ALTER TABLE computers DROP COLUMN manufacturer;
+          END IF;
+        END $$""")
     yield
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SessionMiddleware, secret_key=os.environ['SESSION_SECRET'], same_site='strict', https_only=os.getenv('HTTPS_ONLY') == 'true')
@@ -53,7 +66,7 @@ def logout(request: Request):
 
 FIELDS = {
  'room': ['building','floor','department','name'],
- 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','hostname','manufacturer','model','serial_number'],
+ 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','hostname','model','serial_number'],
  'monitor': ['computer_id','manufacturer','model','serial_number','inventory_number','responsible','condition','notes'],
  'printer': ['room_id','model','is_mfu','inventory_number','responsible','condition','notes']}
 TABLES = {'room':'rooms','computer':'computers','monitor':'monitors','printer':'printers'}

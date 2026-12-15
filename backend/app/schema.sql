@@ -22,7 +22,6 @@ CREATE TABLE IF NOT EXISTS computers (
  responsible text NOT NULL DEFAULT '',
  condition text NOT NULL DEFAULT '',
  hostname text NOT NULL DEFAULT '',
- manufacturer text NOT NULL DEFAULT '',
  model text NOT NULL DEFAULT '',
  serial_number text NOT NULL DEFAULT '',
  memory_total_bytes text NOT NULL DEFAULT '',
@@ -91,5 +90,7 @@ CREATE TABLE IF NOT EXISTS computer_network (
  "mac_address" text NOT NULL DEFAULT '',
  "address" text NOT NULL DEFAULT '',
  "subnet_mask" text NOT NULL DEFAULT '',
+ "connection_type" text NOT NULL DEFAULT '',
+ "status" text NOT NULL DEFAULT '',
  PRIMARY KEY(computer_id, position)
 );

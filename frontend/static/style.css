@@ -12,3 +12,11 @@
 #editor .field-grid label input,#editor .field-grid label select,#editor .field-grid label textarea{margin:0}
 #editor .field-grid label small{grid-column:2}
 @media(max-width:480px){#editor .field-grid label{grid-template-columns:minmax(90px,40%) minmax(0,1fr)}}
+
+/* Section names occupy their own left column. */
+#editor .section-layout{display:grid;grid-template-columns:150px minmax(0,1fr);gap:1rem;align-items:start}
+#editor .section-layout>h3{margin:.5rem 0;font-size:1rem;color:#193d70}
+#editor .section-layout>.field-grid,#editor .section-layout>div{min-width:0}
+#editor .ram-modules{margin-top:.65rem;border-top:1px solid #d5deeb;padding-top:.4rem}
+#editor .ram-modules>h3{font-size:.9rem;margin:.25rem 0}
+@media(max-width:600px){#editor .section-layout{grid-template-columns:100px minmax(0,1fr);gap:.5rem}#editor .field-grid{grid-template-columns:1fr}}

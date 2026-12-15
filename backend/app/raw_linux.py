@@ -44,6 +44,7 @@ def parse_sections(sections, put):
         if re.search(r'\b(?:VGA compatible controller|3D controller|Display controller)\b',line,re.I): graphics.append({'model':re.sub(r'\s*\(rev [^)]+\)\s*$', '', re.sub(r'\s*\[[0-9a-f]{4}:[0-9a-f]{4}\]', '', line.split(': ',1)[-1])).strip()})
     put('graphics',graphics)
     physical=set(body('network_physical').splitlines())
+    wireless=set(body('network_wireless').splitlines())
     networks=[]; addresses=[];index={}
     for line in body('network_links').splitlines():
         match=re.match(r'\d+:\s+([^:]+):.*?\blink/ether\s+([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b', line, re.I)
@@ -51,7 +52,10 @@ def parse_sections(sections, put):
         name=match.group(1).split('@')[0]
         if name == 'lo' or name in index: continue
         index[name]=len(networks)+1
-        networks.append({'name':name,'mac_address':match.group(2).upper(),'physical':'Да' if name in physical else ('Нет' if 'network_physical' in sections else '')})
+        flags=re.search(r'<([^>]*)>',line); flags=set(flags.group(1).split(',')) if flags else set()
+        status='Отключён' if 'UP' not in flags else ('Подключён' if 'LOWER_UP' in flags else 'Нет подключения')
+        kind='Wireless' if name in wireless or re.match(r'^(wl|wlan)',name) else ('Ethernet' if name in physical and 'network_wireless' in sections else '')
+        networks.append({'name':name,'mac_address':match.group(2).upper(),'status':status,'connection_type':kind,'physical':'Да' if name in physical else ('Нет' if 'network_physical' in sections else '')})
     for line in body('network').splitlines():
         m=re.match(r'\d+:\s+(\S+)\s+inet6?\s+(\S+)',line)
         if not m: continue

@@ -36,6 +36,8 @@ def parse(text, components):
     network_rows=[]
     main={ }
     main = (raw_windows if os_name == 'windows' else raw_linux).parse_sections(sections, put)
+    maker=clean(main.pop('manufacturer', '')); model=clean(main.get('model', ''))
+    main['model']=re.sub(r'\b(\S+)(?:\s+\1\b)+', r'\1', (maker+' '+model if maker and maker.lower() not in model.lower() else model or maker), flags=re.I)
     filtered=[]
     for i, row in enumerate(network_rows, 1):
         if row.get('physical') == 'Нет' or re.search(r'virtual|hyper-v|vmware|vbox|tunnel|\btap\b|vpn', row.get('name', ''), re.I): continue

@@ -62,7 +62,7 @@ def parse_sections(sections, put):
         if speed.isdigit() and int(speed)>=2**63-1: speed=''
         status=pick(row,'NetConnectionStatus')
         if pick(row,'NetEnabled').lower() == 'false': status='0'
-        adapters.append({'physical': 'Нет' if re.search(r'virtual|hyper-v|vmware|vbox|tunnel|tap|vpn',pick(row,'Name'),re.I) else ('Да' if pick(row,'PhysicalAdapter').lower()=='true' else ''),'name':pick(row,'Name'),'mac_address':pick(row,'MACAddress'),'speed_bps':speed,'connected':statuses.get(status,status)})
+        adapters.append({'physical': 'Нет' if re.search(r'virtual|hyper-v|vmware|vbox|tunnel|tap|vpn',pick(row,'Name'),re.I) else ('Да' if pick(row,'PhysicalAdapter').lower()=='true' else ''),'name':pick(row,'Name'),'mac_address':pick(row,'MACAddress'),'speed_bps':speed,'connected':statuses.get(status,status),'status':statuses.get(status,''),'connection_type':('Wireless' if re.search(r'wireless|wi-?fi|802\.11|wlan',pick(row,'Name')+' '+pick(row,'NetConnectionID'),re.I) else ('Ethernet' if re.search(r'ethernet',pick(row,'Name')+' '+pick(row,'NetConnectionID'),re.I) else ''))})
     routes=data.get('network_routes', [])
     valid=[r for r in routes if pick(r,'InterfaceIndex').isdigit() and pick(r,'RouteMetric').isdigit() and pick(r,'InterfaceMetric').isdigit()]
     if valid:
