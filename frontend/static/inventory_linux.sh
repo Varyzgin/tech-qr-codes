@@ -35,7 +35,7 @@ export LC_ALL=C
  capture network ip -o address show
  capture printers lpstat -v
  capture audio cat /proc/asound/cards
- capture video_devices ls -l /dev/v4l/by-id
+ capture video_devices sh -c 'if [ -d /dev/v4l/by-id ]; then ls -l /dev/v4l/by-id; fi'
 } > "$OUT"
 REPORT_NAME="${COMPUTER_ID}_$(date +%Y%m%d_%H%M%S).txt"
 if cp -- "$OUT" "$DESTINATION/$REPORT_NAME"; then
