@@ -37,14 +37,17 @@ function draw(data={}){
 // Values stay in bytes until the user actually edits a capacity field.
 function bytesToGb(value){if(value==='')return '';const n=Number(value);return Number.isFinite(n)&&n>=0?String(Math.round(n/1073741824*1000)/1000):value}
 function gbToBytes(value){const str=value.trim().replace(',','.');if(!str)return '';if(!/^\d+(?:\.\d+)?$/.test(str))return null;const n=Number(str)*1073741824;return Number.isSafeInteger(Math.round(n))&&n>=0?String(Math.round(n)):null}
+const chassisNames={1:'Другое',2:'Неизвестно',3:'Настольный компьютер',4:'Настольный компьютер, низкий корпус',5:'Плоский корпус',6:'Mini Tower',7:'Tower',8:'Переносной компьютер',9:'Ноутбук',10:'Ноутбук',11:'Карманный компьютер',12:'Док-станция',13:'Моноблок',14:'Компактный ноутбук',15:'Компактный корпус',17:'Серверный корпус',23:'Стоечный корпус',30:'Планшет',31:'Трансформер',32:'Съёмный экран',35:'Мини-ПК'};
 function renderComponents(){
  for(const [kind,spec] of Object.entries(componentSchema)){
   const group=document.createElement('details');group.className='component-section';group.open=true;
-  const summary=document.createElement('summary');summary.textContent=`${spec.title} (${componentValues[kind].length})`;group.append(summary);
+  const summary=document.createElement('summary');group.append(summary);
   const rows=document.createElement('div');group.append(rows);
   function displayRows(){rows.replaceChildren();summary.textContent=`${spec.title} (${componentValues[kind].length})`;
-   componentValues[kind].forEach((row,index)=>{const box=document.createElement('div');box.className='component-row';const title=document.createElement('strong');title.textContent=spec.single?'Данные':`Запись ${index+1}`;box.append(title);const grid=document.createElement('div');grid.className='field-grid';
-    for(const [key,caption] of Object.entries(spec.fields)){const label=document.createElement('label');label.textContent=caption;const input=document.createElement('input');const isCapacity=(key==='capacity_bytes'||key==='total_bytes');input.value=isCapacity?bytesToGb(row[key]):row[key];input.placeholder='Не определено';if(isCapacity)input.inputMode='decimal';input.addEventListener('input',()=>{if(!isCapacity){row[key]=input.value;return}const result=gbToBytes(input.value);input.setCustomValidity(result===null?'Укажите неотрицательное число в ГБ':'');if(result!==null)row[key]=result});label.append(input);grid.append(label)}box.append(grid);
+   const matches=componentValues[kind].map((row,index)=>({row,index}));
+   matches.forEach(({row,index})=>{const box=document.createElement('div');box.className='component-row';const title=document.createElement('strong');title.textContent=spec.single?'Данные':`Запись ${index+1}`;box.append(title);const grid=document.createElement('div');grid.className='field-grid';
+    for(const [key,caption] of Object.entries(spec.fields)){const label=document.createElement('label');label.textContent=caption;const input=document.createElement('input');const isCapacity=(key==='capacity_bytes'||key==='total_bytes');input.value=isCapacity?bytesToGb(row[key]):row[key];input.placeholder='Не определено';if(isCapacity)input.inputMode='decimal';input.addEventListener('input',()=>{if(!isCapacity){row[key]=input.value;return}const result=gbToBytes(input.value);input.setCustomValidity(result===null?'Укажите неотрицательное число в ГБ':'');if(result!==null)row[key]=result});label.append(input);
+     if(kind==='chassis_types'&&key==='type_code'){const hint=document.createElement('small');const update=()=>{hint.textContent=chassisNames[Number(input.value)]||'Неизвестный или нестандартный тип'};input.addEventListener('input',update);update();label.append(hint)}grid.append(label)}box.append(grid);
     if(!spec.single){const remove=document.createElement('button');remove.type='button';remove.textContent='Удалить запись';remove.onclick=()=>{componentValues[kind].splice(index,1);displayRows()};box.append(remove)}rows.append(box)
    });
   }

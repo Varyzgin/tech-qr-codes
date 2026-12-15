@@ -146,14 +146,6 @@
       "status": "Статус"
     }
   },
-  "software": {
-    "title": "Установленное ПО",
-    "fields": {
-      "name": "Название",
-      "version": "Версия",
-      "publisher": "Издатель"
-    }
-  },
   "chassis_types": {
     "title": "Типы корпуса",
     "fields": {

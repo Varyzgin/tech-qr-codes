@@ -46,7 +46,6 @@ $gpus = @(Query Win32_VideoController)
 $monitorIds = @(Query WmiMonitorID 'root\wmi')
 $connections = @(Query WmiMonitorConnectionParams 'root\wmi')
 $devices = @(Query Win32_PnPEntity)
-$software = @(); foreach ($path in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')) { $software += @(Get-ItemProperty $path -ErrorAction SilentlyContinue | Where-Object DisplayName | ForEach-Object { [ordered]@{ name=$_.DisplayName; version=Value $_.DisplayVersion; publisher=Value $_.Publisher } }) }
 $report = [ordered]@{
  schema_version = '1.0'; collected_at = (Get-Date).ToString('o'); inventory_id = $ComputerId; collection_errors = $errors
  system = [ordered]@{ hostname=Value $system.Name; manufacturer=Value $system.Manufacturer; model=Value $system.Model; version=Value $product.Version; serial_number=Value $product.IdentifyingNumber; uuid=Value $product.UUID; asset_tag=Value $enclosure.SMBIOSAssetTag; chassis_manufacturer=Value $enclosure.Manufacturer; chassis_serial_number=Value $enclosure.SerialNumber; chassis_types=@($enclosure.ChassisTypes); domain=Value $system.Domain; domain_joined=$system.PartOfDomain; current_user=Value $system.UserName }
@@ -62,7 +61,6 @@ $report = [ordered]@{
  printers = @(Query Win32_Printer | ForEach-Object { [ordered]@{ name=Value $_.Name; driver=Value $_.DriverName; port=Value $_.PortName; default=$_.Default; shared=$_.Shared } })
  audio = @(Query Win32_SoundDevice | ForEach-Object { [ordered]@{ name=Value $_.Name; manufacturer=Value $_.Manufacturer; status=Value $_.Status } })
  cameras = @($devices | Where-Object { $_.PNPClass -in @('Camera','Image') } | ForEach-Object { [ordered]@{ name=Value $_.Name; device_id=Value $_.PNPDeviceID; status=Value $_.Status } })
- software = $software
 }
 $target = Join-Path $Destination ($ComputerId + '_' + (Get-Date -Format yyyyMMdd_HHmmss) + '.json')
 $temp = Join-Path $env:TEMP ('inventory_' + [guid]::NewGuid().ToString() + '.json')

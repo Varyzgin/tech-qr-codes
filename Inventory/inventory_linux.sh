@@ -86,11 +86,6 @@ osdata={}
 for line in (read('/etc/os-release') or '').splitlines():
     if '=' in line:
         k,v=line.split('=',1); osdata[k]=v.strip('"')
-software=[]
-rpm=run(['rpm','-qa','--qf','%{NAME}\t%{VERSION}-%{RELEASE}\t%{VENDOR}\n']) if shutil.which('rpm') else None
-if rpm is None and shutil.which('dpkg-query'): rpm=run(['dpkg-query','-W','-f=${Package}\t${Version}\t${Maintainer}\n'])
-for line in (rpm or '').splitlines():
-    parts=line.split('\t'); software.append(dict(name=parts[0],version=parts[1] if len(parts)>1 else None,publisher=parts[2] if len(parts)>2 else None))
 printers=[]
 for line in (run(['lpstat','-v']) or '').splitlines():
     m=re.match(r'device for (.*?):\s*(.*)',line)
@@ -100,19 +95,29 @@ cameras=[dict(name=read(p+'/name'),device_id=os.path.basename(p),status=None) fo
 graphics=[]
 xrandr=run(['xrandr']) if os.environ.get('DISPLAY') else None
 resolution=re.search(r'\bcurrent\s+(\d+)\s+x\s+(\d+)',xrandr or '')
-for p in sorted(glob.glob('/sys/class/drm/card[0-9]*/device')):
+# Restrict card nodes to cardN: cardN-connector entries otherwise repeat a GPU
+# and can resolve to paths that are not valid PCI addresses.
+seen_devices=set()
+for card in sorted(glob.glob('/sys/class/drm/card*')):
+    if not re.fullmatch(r'card[0-9]+',os.path.basename(card)): continue
+    p=os.path.join(card,'device')
+    if not os.path.exists(p): continue
+    resolved=os.path.realpath(p)
+    if resolved in seen_devices: continue
+    seen_devices.add(resolved)
     vendor=read(p+'/vendor'); device=read(p+'/device')
-    pci_address=os.path.basename(os.path.realpath(p))
-    pci_info=run(['lspci','-s',pci_address]) if shutil.which('lspci') else None
-    model=pci_info.strip().split(': ',1)[1] if pci_info and ': ' in pci_info else ('PCI '+str(vendor)+':'+str(device))
-    if vendor or device: graphics.append(dict(model=model,driver_version=None,current_resolution=(resolution.group(1)+'x'+resolution.group(2)) if resolution else None))
+    pci_address=os.path.basename(resolved)
+    is_pci=bool(re.fullmatch(r'[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]',pci_address))
+    pci_info=run(['lspci','-s',pci_address]) if is_pci and shutil.which('lspci') else None
+    model=pci_info.strip().split(': ',1)[1] if pci_info and ': ' in pci_info else (('PCI '+str(vendor)+':'+str(device)) if vendor or device else None)
+    if model: graphics.append(dict(model=model,driver_version=None,current_resolution=(resolution.group(1)+'x'+resolution.group(2)) if resolution else None))
 report=dict(schema_version='1.0',collected_at=datetime.datetime.now().astimezone().isoformat(),inventory_id=os.environ['INVENTORY_ID'],collection_errors=errors,
  system=dict(hostname=socket.gethostname(),manufacturer=dmi('sys_vendor'),model=dmi('product_name'),version=dmi('product_version'),serial_number=dmi('product_serial'),uuid=dmi('product_uuid'),asset_tag=dmi('chassis_asset_tag'),chassis_manufacturer=dmi('chassis_vendor'),chassis_serial_number=dmi('chassis_serial'),chassis_types=[number(dmi('chassis_type'))] if number(dmi('chassis_type')) is not None else [],domain=None,domain_joined=None,current_user=os.environ.get('SUDO_USER') or os.environ.get('USER')),
  bios=dict(manufacturer=dmi('bios_vendor'),version=dmi('bios_version'),release_date=dmi('bios_date'),boot_mode='UEFI' if os.path.isdir('/sys/firmware/efi') else None),
  motherboard=dict(manufacturer=dmi('board_vendor'),model=dmi('board_name'),version=dmi('board_version'),serial_number=dmi('board_serial')),
  operating_system=dict(name=osdata.get('PRETTY_NAME'),version=osdata.get('VERSION_ID'),build=os.uname().release,architecture=os.uname().machine,installed_at=None),
  processors=[dict(model=cpu.get('model name'),manufacturer=cpu.get('vendor_id'),cores=cores,logical_processors=os.cpu_count(),max_speed_mhz=None)] if cpu else [],
- memory=dict(total_bytes=int(memtotal.group(1))*1024 if memtotal else None,modules=modules),storage=storage,graphics=graphics,monitors=monitors,network=net,printers=printers,audio=audio,cameras=cameras,software=software)
+ memory=dict(total_bytes=int(memtotal.group(1))*1024 if memtotal else None,modules=modules),storage=storage,graphics=graphics,monitors=monitors,network=net,printers=printers,audio=audio,cameras=cameras)
 with open(sys.argv[1],'w',encoding='utf-8') as f: json.dump(report,f,ensure_ascii=False,indent=2); f.write('\n')
 PY
 then
