@@ -19,11 +19,27 @@ def parse(text, components):
     if not sections: raise ValueError('В отчёте отсутствуют секции команд')
     def body(name): return sections.get(name,('',127))[0]
     result={name:([{}] if spec.get('single') else []) for name,spec in components.items()}
+    addresses=[]
     def put(kind, rows):
+        if kind == 'network_addresses':
+            addresses[:] = rows
+            return
+        if kind == 'network':
+            network_rows[:] = rows
+        if kind == 'storage':
+            for row in rows:
+                maker=clean(row.get('manufacturer', '')); model=clean(row.get('model', ''))
+                row['model']=(maker+' '+model if maker and maker.lower() not in model.lower() else model or maker)
+                row['model']=re.sub(r'\b(\S+)(?:\s+\1\b)+', r'\1', row['model'], flags=re.I)
         if kind in result: result[kind]=[{key:clean(row.get(key,'')) for key in components[kind]['fields']} for row in rows]
     errors=[{'message':f'{name}: код {status}; подробности в сыром отчёте'} for name,(_,status) in sections.items() if status]
-    put('collection',[{'schema_version':'raw-1','collected_at':collected}])
-    put('collection_errors', [])
-    main={}
+    network_rows=[]
+    main={ }
     main = (raw_windows if os_name == 'windows' else raw_linux).parse_sections(sections, put)
+    filtered=[]
+    for i, row in enumerate(network_rows, 1):
+        if row.get('physical') == 'Нет' or re.search(r'virtual|hyper-v|vmware|vbox|tunnel|\btap\b|vpn', row.get('name', ''), re.I): continue
+        address=next((x for x in addresses if x.get('adapter_index')==str(i) and ':' not in x.get('address','')), {})
+        filtered.append(dict(row, address=address.get('address',''), subnet_mask=address.get('subnet_mask','')))
+    put('network', filtered)
     return {'id':asset_id,'fields':main,'components':result,'errors':[item['message'] for item in errors]}

@@ -1,6 +1,6 @@
 import re
 import shlex
-from .raw_common import records, pick, first, clean
+from .raw_common import records, pick, first, clean, architecture
 
 def parse_sections(sections, put):
     def body(name): return sections.get(name, ('', 127))[0]
@@ -18,7 +18,7 @@ def parse_sections(sections, put):
     types=re.findall(r'\d+',pick(chassis,'ChassisTypes'));put('chassis_types',[{'type_code':x} for x in types])
     put('bios',[{'manufacturer':pick(bios,'Manufacturer'),'version':pick(bios,'SMBIOSBIOSVersion'),'release_date':pick(bios,'ReleaseDate')}])
     put('motherboard',[{'manufacturer':pick(board,'Manufacturer'),'model':pick(board,'Product'),'version':pick(board,'Version'),'serial_number':pick(board,'SerialNumber')}])
-    put('operating_system',[{'name':pick(osinfo,'Caption'),'version':pick(osinfo,'Version'),'build':pick(osinfo,'BuildNumber'),'architecture':pick(osinfo,'OSArchitecture'),'installed_at':pick(osinfo,'InstallDate')}])
+    put('operating_system',[{'name':pick(osinfo,'Caption'),'version':pick(osinfo,'Version'),'build':pick(osinfo,'BuildNumber'),'architecture':architecture(pick(osinfo,'OSArchitecture')),'installed_at':pick(osinfo,'InstallDate')}])
     put('memory',[{'total_bytes':pick(sys,'TotalPhysicalMemory')}])
     mappings={
       'processors':('processors',{'model':'Name','manufacturer':'Manufacturer','cores':'NumberOfCores','logical_processors':'NumberOfLogicalProcessors','max_speed_mhz':'MaxClockSpeed'}),
@@ -62,7 +62,7 @@ def parse_sections(sections, put):
         if speed.isdigit() and int(speed)>=2**63-1: speed=''
         status=pick(row,'NetConnectionStatus')
         if pick(row,'NetEnabled').lower() == 'false': status='0'
-        adapters.append({'name':pick(row,'Name'),'mac_address':pick(row,'MACAddress'),'speed_bps':speed,'connected':statuses.get(status,status)})
+        adapters.append({'physical': 'Нет' if re.search(r'virtual|hyper-v|vmware|vbox|tunnel|tap|vpn',pick(row,'Name'),re.I) else ('Да' if pick(row,'PhysicalAdapter').lower()=='true' else ''),'name':pick(row,'Name'),'mac_address':pick(row,'MACAddress'),'speed_bps':speed,'connected':statuses.get(status,status)})
     routes=data.get('network_routes', [])
     valid=[r for r in routes if pick(r,'InterfaceIndex').isdigit() and pick(r,'RouteMetric').isdigit() and pick(r,'InterfaceMetric').isdigit()]
     if valid:
@@ -70,6 +70,7 @@ def parse_sections(sections, put):
         indexes={pick(r,'InterfaceIndex') for r in valid if int(pick(r,'RouteMetric'))+int(pick(r,'InterfaceMetric'))==best}
         for adapter,row in zip(adapters,data.get('network', [])): adapter['primary']='Да' if pick(row,'InterfaceIndex') in indexes else 'Нет'
     put('network',adapters)
+    put('processors',[{key:pick(row,field) for key,field in mappings['processors'][1].items()} for row in data.get('processors',[])[:1]])
     def decode_wmi(value):
         try: return bytes(int(x) for x in re.findall(r'\d+',value) if int(x)!=0).decode('ascii','replace').strip()
         except (ValueError, OverflowError): return ''

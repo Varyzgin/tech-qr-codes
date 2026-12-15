@@ -1,35 +1,10 @@
 {
-  "system": {
-    "title": "Компьютер и корпус",
-    "single": true,
-    "fields": {
-      "version": "Версия системы",
-      "uuid": "UUID",
-      "asset_tag": "Метка устройства",
-      "chassis_manufacturer": "Производитель корпуса",
-      "chassis_serial_number": "Серийный номер корпуса (SMBIOS)",
-      "domain": "Домен",
-      "domain_joined": "В домене",
-      "current_user": "Текущий пользователь"
-    }
-  },
-  "bios": {
-    "title": "BIOS / UEFI",
-    "single": true,
-    "fields": {
-      "manufacturer": "Производитель",
-      "version": "Версия",
-      "release_date": "Дата выпуска",
-      "boot_mode": "Режим загрузки"
-    }
-  },
   "motherboard": {
     "title": "Материнская плата",
     "single": true,
     "fields": {
       "manufacturer": "Производитель",
       "model": "Модель",
-      "version": "Версия",
       "serial_number": "Серийный номер"
     }
   },
@@ -39,20 +14,17 @@
     "fields": {
       "name": "Название",
       "version": "Версия",
-      "build": "Сборка",
-      "architecture": "Архитектура",
-      "installed_at": "Дата установки"
+      "architecture": "Архитектура"
     }
   },
   "processors": {
     "title": "Процессоры",
     "fields": {
       "model": "Модель",
-      "manufacturer": "Производитель",
       "cores": "Физические ядра",
-      "logical_processors": "Логические процессоры",
       "max_speed_mhz": "Максимальная частота, МГц"
-    }
+    },
+    "single": true
   },
   "memory": {
     "title": "Оперативная память: общий объём",
@@ -65,28 +37,19 @@
     "title": "Модули памяти",
     "fields": {
       "slot": "Слот",
-      "manufacturer": "Производитель",
-      "part_number": "Модель / номер детали",
-      "serial_number": "Серийный номер",
       "capacity_bytes": "Объём, ГБ",
       "smbios_type": "Тип памяти / код SMBIOS",
-      "rated_speed_mts": "Номинальная скорость, MT/s",
-      "configured_speed_mts": "Текущая скорость, MT/s",
-      "minimum_voltage_v": "Минимальное напряжение, В",
-      "maximum_voltage_v": "Максимальное напряжение, В",
-      "configured_voltage_v": "Текущее напряжение, В"
+      "rated_speed_mts": "Номинальная скорость, MT/s"
     }
   },
   "storage": {
     "title": "Накопители",
     "fields": {
       "model": "Модель",
-      "serial_number": "Серийный номер",
       "capacity_bytes": "Объём, ГБ",
       "interface": "Интерфейс",
       "media_type": "Тип носителя",
       "health": "Состояние накопителя",
-      "manufacturer": "Производитель",
       "power_on_hours": "Наработка, часов"
     }
   },
@@ -94,8 +57,6 @@
     "title": "Видеокарты",
     "fields": {
       "model": "Модель",
-      "driver_version": "Версия драйвера",
-      "current_resolution": "Текущее разрешение",
       "gpu_type": "Тип: встроенная / дискретная"
     }
   },
@@ -105,8 +66,7 @@
       "manufacturer": "Производитель",
       "model": "Модель",
       "serial_number": "Серийный номер",
-      "active": "Активен",
-      "connection_type_code": "Код подключения"
+      "active": "Активен"
     }
   },
   "network": {
@@ -114,63 +74,8 @@
     "fields": {
       "name": "Название",
       "mac_address": "MAC-адрес",
-      "speed_bps": "Скорость, бит/с",
-      "connected": "Подключён",
-      "primary": "Основной маршрут IPv4"
-    }
-  },
-  "network_addresses": {
-    "title": "Сетевые адреса",
-    "fields": {
-      "adapter_index": "Номер адаптера выше",
       "address": "IP-адрес",
-      "subnet_mask": "Маска подсети"
-    }
-  },
-  "printers": {
-    "title": "Обнаруженные принтеры",
-    "fields": {
-      "name": "Название",
-      "driver": "Драйвер",
-      "port": "Порт",
-      "default": "По умолчанию",
-      "shared": "Общий доступ"
-    }
-  },
-  "audio": {
-    "title": "Аудиоустройства",
-    "fields": {
-      "name": "Название",
-      "manufacturer": "Производитель",
-      "status": "Статус"
-    }
-  },
-  "cameras": {
-    "title": "Камеры",
-    "fields": {
-      "name": "Название",
-      "device_id": "ID устройства",
-      "status": "Статус"
-    }
-  },
-  "chassis_types": {
-    "title": "Типы корпуса",
-    "fields": {
-      "type_code": "Код типа корпуса"
-    }
-  },
-  "collection": {
-    "title": "Сведения о сборе",
-    "single": true,
-    "fields": {
-      "schema_version": "Версия формата",
-      "collected_at": "Дата и время сбора"
-    }
-  },
-  "collection_errors": {
-    "title": "Ошибки сбора",
-    "fields": {
-      "message": "Сообщение"
+      "subnet_mask": "Маска"
     }
   }
 }

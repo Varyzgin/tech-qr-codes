@@ -33,6 +33,7 @@ export LC_ALL=C
  capture disks lsblk -P -b -d -o NAME,MODEL,SERIAL,SIZE,ROTA,TRAN
  capture graphics lspci -nn
  capture network_routes ip -4 route show default
+ capture network_physical sh -c 'for path in /sys/class/net/*; do [ -e "$path/device" ] && basename "$path"; done; true'
  capture network_links ip -o link show
  capture network ip -o address show
  capture printers lpstat -v

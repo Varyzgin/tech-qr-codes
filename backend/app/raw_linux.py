@@ -1,7 +1,7 @@
 import re
 import shlex
 import ipaddress
-from .raw_common import records, pick, first, clean
+from .raw_common import records, pick, first, clean, architecture
 
 def parse_sections(sections, put):
     def body(name): return sections.get(name, ('', 127))[0]
@@ -18,7 +18,7 @@ def parse_sections(sections, put):
     put('system',[{'version':pick(sys,'Version'),'uuid':pick(sys,'UUID'),'chassis_manufacturer':pick(chassis,'Manufacturer'),'chassis_serial_number':pick(chassis,'Serial Number')}])
     put('bios',[{'manufacturer':pick(bios,'Vendor'),'version':pick(bios,'Version'),'release_date':pick(bios,'Release Date')}])
     put('motherboard',[{'manufacturer':pick(board,'Manufacturer'),'model':pick(board,'Product Name'),'version':pick(board,'Version'),'serial_number':pick(board,'Serial Number')}])
-    put('operating_system',[{'name':osinfo.get('PRETTY_NAME',''),'version':osinfo.get('VERSION_ID',''),'architecture':pick(cpu,'Architecture')}])
+    put('operating_system',[{'name':osinfo.get('PRETTY_NAME',''),'version':osinfo.get('VERSION_ID',''),'architecture':architecture(pick(cpu,'Architecture'))}])
     processors=[x for x in records(body('dmi_processor')) if x.get('core count') and x.get('status','').lower().startswith('populated')]
     cores=pick(processors[0], 'Core Count') if len(processors)==1 else ''
     put('processors',[{'model':pick(cpu,'Model name'),'manufacturer':pick(cpu,'Vendor ID'),'cores':cores,'logical_processors':pick(cpu,'CPU(s)'),'max_speed_mhz':pick(cpu,'CPU max MHz')}])
@@ -41,8 +41,9 @@ def parse_sections(sections, put):
     put('storage',disks)
     graphics=[]
     for line in body('graphics').splitlines():
-        if re.search(r'\b(?:VGA compatible controller|3D controller|Display controller)\b',line,re.I): graphics.append({'model':line.strip()})
+        if re.search(r'\b(?:VGA compatible controller|3D controller|Display controller)\b',line,re.I): graphics.append({'model':re.sub(r'\s*\(rev [^)]+\)\s*$', '', re.sub(r'\s*\[[0-9a-f]{4}:[0-9a-f]{4}\]', '', line.split(': ',1)[-1])).strip()})
     put('graphics',graphics)
+    physical=set(body('network_physical').splitlines())
     networks=[]; addresses=[];index={}
     for line in body('network_links').splitlines():
         match=re.match(r'\d+:\s+([^:]+):.*?\blink/ether\s+([0-9a-f]{2}(?::[0-9a-f]{2}){5})\b', line, re.I)
@@ -50,13 +51,13 @@ def parse_sections(sections, put):
         name=match.group(1).split('@')[0]
         if name == 'lo' or name in index: continue
         index[name]=len(networks)+1
-        networks.append({'name':name,'mac_address':match.group(2).upper()})
+        networks.append({'name':name,'mac_address':match.group(2).upper(),'physical':'Да' if name in physical else ('Нет' if 'network_physical' in sections else '')})
     for line in body('network').splitlines():
         m=re.match(r'\d+:\s+(\S+)\s+inet6?\s+(\S+)',line)
         if not m: continue
         name=m.group(1).split('@')[0]
         if name=='lo': continue
-        if name not in index: index[name]=len(networks)+1;networks.append({'name':name})
+        if name not in index: index[name]=len(networks)+1;networks.append({'name':name,'physical':'Да' if name in physical else ('Нет' if 'network_physical' in sections else '')})
         try:
             addr=ipaddress.ip_interface(m.group(2))
             addresses.append({'adapter_index':str(index[name]),'address':str(addr.ip),'subnet_mask':str(addr.network.netmask) if addr.version==4 else str(addr.network.prefixlen)})

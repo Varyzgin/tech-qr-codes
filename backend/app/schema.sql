@@ -1,4 +1,3 @@
-CREATE SEQUENCE IF NOT EXISTS inventory_number_seq;
 CREATE TABLE IF NOT EXISTS labels (
  id text PRIMARY KEY,
  kind text NOT NULL CHECK (kind IN ('room','computer','monitor','printer')),
@@ -17,11 +16,26 @@ CREATE TABLE IF NOT EXISTS printers (
 );
 CREATE TABLE IF NOT EXISTS computers (
  id text PRIMARY KEY REFERENCES labels(id),
- room_id text REFERENCES rooms(id), default_printer_id text REFERENCES printers(id),
- inventory_number text NOT NULL DEFAULT '', responsible text NOT NULL DEFAULT '', condition text NOT NULL DEFAULT '', notes text NOT NULL DEFAULT '',
- hostname text NOT NULL DEFAULT '', manufacturer text NOT NULL DEFAULT '', model text NOT NULL DEFAULT '', serial_number text NOT NULL DEFAULT '',
- os text NOT NULL DEFAULT '', cpu text NOT NULL DEFAULT '', memory_gb text NOT NULL DEFAULT '', storage text NOT NULL DEFAULT '',
- report jsonb, updated_at timestamptz NOT NULL DEFAULT now()
+ room_id text REFERENCES rooms(id),
+ default_printer_id text REFERENCES printers(id),
+ inventory_number text NOT NULL DEFAULT '',
+ responsible text NOT NULL DEFAULT '',
+ condition text NOT NULL DEFAULT '',
+ hostname text NOT NULL DEFAULT '',
+ manufacturer text NOT NULL DEFAULT '',
+ model text NOT NULL DEFAULT '',
+ serial_number text NOT NULL DEFAULT '',
+ memory_total_bytes text NOT NULL DEFAULT '',
+ motherboard_manufacturer text NOT NULL DEFAULT '',
+ motherboard_model text NOT NULL DEFAULT '',
+ motherboard_serial_number text NOT NULL DEFAULT '',
+ operating_system_name text NOT NULL DEFAULT '',
+ operating_system_version text NOT NULL DEFAULT '',
+ operating_system_architecture text NOT NULL DEFAULT '',
+ processors_model text NOT NULL DEFAULT '',
+ processors_cores text NOT NULL DEFAULT '',
+ processors_max_speed_mhz text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS monitors (
  id text PRIMARY KEY REFERENCES labels(id), computer_id text REFERENCES computers(id),
@@ -29,4 +43,53 @@ CREATE TABLE IF NOT EXISTS monitors (
  inventory_number text NOT NULL DEFAULT '', responsible text NOT NULL DEFAULT '', condition text NOT NULL DEFAULT '', notes text NOT NULL DEFAULT ''
 );
 
-ALTER TABLE computers ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS computer_memory_modules (
+ computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE,
+ position integer NOT NULL,
+ "slot" text NOT NULL DEFAULT '',
+ "capacity_bytes" text NOT NULL DEFAULT '',
+ "smbios_type" text NOT NULL DEFAULT '',
+ "rated_speed_mts" text NOT NULL DEFAULT '',
+ PRIMARY KEY(computer_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS computer_storage (
+ computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE,
+ position integer NOT NULL,
+ "model" text NOT NULL DEFAULT '',
+ "capacity_bytes" text NOT NULL DEFAULT '',
+ "interface" text NOT NULL DEFAULT '',
+ "media_type" text NOT NULL DEFAULT '',
+ "health" text NOT NULL DEFAULT '',
+ "power_on_hours" text NOT NULL DEFAULT '',
+ PRIMARY KEY(computer_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS computer_graphics (
+ computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE,
+ position integer NOT NULL,
+ "model" text NOT NULL DEFAULT '',
+ "gpu_type" text NOT NULL DEFAULT '',
+ PRIMARY KEY(computer_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS computer_monitors (
+ computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE,
+ position integer NOT NULL,
+ "manufacturer" text NOT NULL DEFAULT '',
+ "model" text NOT NULL DEFAULT '',
+ "serial_number" text NOT NULL DEFAULT '',
+ "active" text NOT NULL DEFAULT '',
+ PRIMARY KEY(computer_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS computer_network (
+ computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE,
+ position integer NOT NULL,
+ "name" text NOT NULL DEFAULT '',
+ "mac_address" text NOT NULL DEFAULT '',
+ "address" text NOT NULL DEFAULT '',
+ "subnet_mask" text NOT NULL DEFAULT '',
+ PRIMARY KEY(computer_id, position)
+);

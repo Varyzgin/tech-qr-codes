@@ -18,3 +18,10 @@ def records(text):
 
 def pick(row, key): return clean(row.get(key.lower(),''))
 def first(rows): return rows[0] if rows else {}
+
+def architecture(value):
+    s=clean(value).lower()
+    if re.search(r'arm|aarch64', s): return 'ARM'
+    if re.search(r'64|x86_64|amd64', s): return '64'
+    if re.search(r'32|i[3-6]86|x86', s): return '32'
+    return ''

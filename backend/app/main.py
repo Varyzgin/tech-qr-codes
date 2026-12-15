@@ -7,7 +7,6 @@ from typing import Any, Literal
 
 import psycopg
 from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,19 +18,13 @@ FRONTEND = ROOT.parent / 'frontend'
 if not FRONTEND.exists(): FRONTEND = ROOT.parent.parent / 'frontend'
 
 COMPONENTS = json.loads((FRONTEND / 'static' / 'component-schema.json').read_text(encoding='utf-8'))
+SINGLE_COMPONENTS = {'motherboard', 'operating_system', 'processors', 'memory'}
 
 def db(): return psycopg.connect(os.environ['DATABASE_URL'], row_factory=dict_row)
 @asynccontextmanager
 async def lifespan(app):
     with db() as c:
         c.execute((ROOT / 'schema.sql').read_text())
-        c.execute('ALTER TABLE computers ADD COLUMN IF NOT EXISTS components_saved boolean NOT NULL DEFAULT false')
-        c.execute('ALTER TABLE computers ADD COLUMN IF NOT EXISTS raw_report text')
-        for name, spec in COMPONENTS.items():
-            columns = ','.join('"'+field+'" text NOT NULL DEFAULT \'\'' for field in spec['fields'])
-            c.execute('CREATE TABLE IF NOT EXISTS computer_'+name+' (computer_id text NOT NULL REFERENCES computers(id) ON DELETE CASCADE, position integer NOT NULL, '+columns+', PRIMARY KEY(computer_id,position))')
-            for field in spec['fields']:
-                c.execute('ALTER TABLE computer_'+name+' ADD COLUMN IF NOT EXISTS "'+field+'" text NOT NULL DEFAULT \'\'')
     yield
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SessionMiddleware, secret_key=os.environ['SESSION_SECRET'], same_site='strict', https_only=os.getenv('HTTPS_ONLY') == 'true')
@@ -60,7 +53,7 @@ def logout(request: Request):
 
 FIELDS = {
  'room': ['building','floor','department','name'],
- 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','notes','hostname','manufacturer','model','serial_number','os','cpu','memory_gb','storage','report','details','raw_report'],
+ 'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','hostname','manufacturer','model','serial_number'],
  'monitor': ['computer_id','manufacturer','model','serial_number','inventory_number','responsible','condition','notes'],
  'printer': ['room_id','model','is_mfu','inventory_number','responsible','condition','notes']}
 TABLES = {'room':'rooms','computer':'computers','monitor':'monitors','printer':'printers'}
@@ -102,8 +95,15 @@ def get(item_id: str, request: Request):
         label=c.execute('SELECT * FROM labels WHERE id=%s',(item_id,)).fetchone()
         if not label: raise HTTPException(404,'ID не выпускался')
         label['data']=c.execute('SELECT * FROM '+TABLES[label['kind']]+' WHERE id=%s',(item_id,)).fetchone()
-        if label['kind']=='computer' and label['data'] and label['data']['components_saved']:
-            label['data']['components']={name:c.execute('SELECT '+','.join('"'+f+'"' for f in spec['fields'])+' FROM computer_'+name+' WHERE computer_id=%s ORDER BY position',(item_id,)).fetchall() for name,spec in COMPONENTS.items()}
+        if label['kind']=='computer' and label['data']:
+            data=label['data']
+            data['components']={}
+            for name,spec in COMPONENTS.items():
+                fields=spec['fields']
+                if name in SINGLE_COMPONENTS:
+                    data['components'][name]=[{field:data.pop(name+'_'+field) for field in fields}]
+                else:
+                    data['components'][name]=c.execute('SELECT '+','.join('"'+f+'"' for f in fields)+' FROM computer_'+name+' WHERE computer_id=%s ORDER BY position',(item_id,)).fetchall()
         return label
 @app.post('/api/labels/{item_id}/parse-raw')
 async def parse_raw(item_id: str, request: Request):
@@ -132,15 +132,6 @@ def save(item_id: str, payload: Values, request: Request):
         unknown=set(data)-set(FIELDS[kind])-({'components'} if kind=='computer' else set())
         if unknown: raise HTTPException(422,'Неизвестные поля: '+', '.join(unknown))
         if kind == 'room' and (not str(data.get('building','')).strip() or not str(data.get('floor','')).strip()): raise HTTPException(422,'Заполните корпус и этаж')
-        if kind == 'computer' and data.get('raw_report') is not None:
-            from app.raw_parser import HEADER
-            raw=data['raw_report']
-            if not isinstance(raw,str) or len(raw.encode('utf-8'))>5_000_000: raise HTTPException(413,'Неверный или слишком большой сырой отчёт')
-            header=HEADER.match(raw)
-            if not header or header.group(1)!=item_id: raise HTTPException(422,'ID отчёта не совпадает с карточкой')
-        if kind == 'computer' and data.get('report') is not None:
-            if not isinstance(data['report'],dict) or data['report'].get('inventory_id') != item_id: raise HTTPException(422,'ID отчёта не совпадает с карточкой')
-            if len(json.dumps(data['report'],ensure_ascii=False).encode()) > 5_000_000: raise HTTPException(413,'Отчёт больше 5 МБ')
         components=data.get('components') if kind=='computer' else None
         if components is not None:
             if not isinstance(components,dict) or set(components)!=set(COMPONENTS): raise HTTPException(422,'Некорректный список разделов компонентов')
@@ -152,15 +143,7 @@ def save(item_id: str, payload: Values, request: Request):
         values=[]
         for field in FIELDS[kind]:
             value=data.get(field)
-            if field == 'raw_report': value=value if value is not None else None
-            elif field == 'report': value=Jsonb(value) if value is not None else None
-            elif field == 'details':
-                allowed = {'memory_modules','motherboard','bios_info','graphics_info','network_info','monitors_info','cpu_info','os_info'}
-                if value is None: value = {}
-                if not isinstance(value,dict) or set(value)-allowed or any(not isinstance(v,str) or len(v)>12000 for v in value.values()):
-                    raise HTTPException(422,'Некорректные данные компонентов')
-                value=Jsonb(value)
-            elif field == 'is_mfu':
+            if field == 'is_mfu':
                 if value is not None and not isinstance(value,bool): raise HTTPException(422,'МФУ: ожидается да или нет')
                 value=bool(value)
             elif field.endswith('_id'): value=value or None
@@ -169,20 +152,26 @@ def save(item_id: str, payload: Values, request: Request):
                 value=(value or '').strip()
                 if len(value)>4000: raise HTTPException(422,'Слишком длинное значение поля '+field)
             values.append(value)
-        fields=FIELDS[kind]; table=TABLES[kind]
+        fields=list(FIELDS[kind]); table=TABLES[kind]
+        if kind=='computer':
+            for name in SINGLE_COMPONENTS:
+                row=(components or {}).get(name, [{}])
+                row=row[0] if row else {}
+                for field in COMPONENTS[name]['fields']:
+                    fields.append(name+'_'+field); values.append(row.get(field,'').strip())
         try:
             c.execute('INSERT INTO '+table+' (id,'+','.join(fields)+') VALUES ('+','.join(['%s']*(len(fields)+1))+') ON CONFLICT(id) DO UPDATE SET '+','.join(f+'=excluded.'+f for f in fields),[item_id]+values)
         except psycopg.errors.ForeignKeyViolation: raise HTTPException(422,'Указанный связанный объект не заполнен или не существует')
         if components is not None:
             for name,spec in COMPONENTS.items():
+                if name in SINGLE_COMPONENTS: continue
                 c.execute('DELETE FROM computer_'+name+' WHERE computer_id=%s',(item_id,))
                 fields=list(spec['fields'])
                 query='INSERT INTO computer_'+name+' (computer_id,position,'+','.join('"'+f+'"' for f in fields)+') VALUES ('+','.join(['%s']*(len(fields)+2))+')'
                 for pos,row in enumerate(components[name]): c.execute(query,[item_id,pos]+[row[f].strip() for f in fields])
-            c.execute('UPDATE computers SET components_saved=true WHERE id=%s',(item_id,))
     return {'ok':True}
 @app.get('/api/options')
 def options(request: Request):
     auth(request)
     with db() as c:
-        return {name:c.execute('SELECT id,'+','.join(f for f in FIELDS[name] if f not in ('report','details','raw_report'))+' FROM '+table+' ORDER BY id').fetchall() for name,table in TABLES.items()}
+        return {name:c.execute('SELECT id,'+','.join(f for f in FIELDS[name])+' FROM '+table+' ORDER BY id').fetchall() for name,table in TABLES.items()}
