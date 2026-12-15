@@ -20,3 +20,9 @@
 #editor .ram-modules{margin-top:.65rem;border-top:1px solid #d5deeb;padding-top:.4rem}
 #editor .ram-modules>h3{font-size:.9rem;margin:.25rem 0}
 @media(max-width:600px){#editor .section-layout{grid-template-columns:100px minmax(0,1fr);gap:.5rem}#editor .field-grid{grid-template-columns:1fr}}
+
+/* Highlight fields that have no value; filling them removes the highlight. */
+#editor input.empty-field,#editor select.empty-field,#editor textarea.empty-field{background:#fff1b8;border-color:#c68600;box-shadow:0 0 0 1px #e6ad2a}
+#editor input.empty-field::placeholder,#editor textarea.empty-field::placeholder{color:#785600;opacity:1}
+#editor [hidden]{display:none!important}
+.overview-table{width:max-content;min-width:100%}.overview-table td,.overview-table th{vertical-align:top;min-width:8rem}.overview-table td{white-space:pre-line}.overview-table td:first-child,.overview-table th:first-child{min-width:5rem}

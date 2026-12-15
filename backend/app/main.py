@@ -1,4 +1,5 @@
 import hmac
+import ipaddress
 import json
 import os
 from contextlib import asynccontextmanager
@@ -68,7 +69,7 @@ FIELDS = {
  'room': ['building','floor','department','name'],
  'computer': ['room_id','default_printer_id','inventory_number','responsible','condition','hostname','model','serial_number'],
  'monitor': ['computer_id','manufacturer','model','serial_number','inventory_number','responsible','condition','notes'],
- 'printer': ['room_id','model','is_mfu','inventory_number','responsible','condition','notes']}
+ 'printer': ['room_id','model','is_mfu','connection_type','ip_address','is_shared','shared_computer_id','inventory_number','responsible','condition','notes']}
 TABLES = {'room':'rooms','computer':'computers','monitor':'monitors','printer':'printers'}
 PREFIX = {'room':'','computer':'C','monitor':'M','printer':'P'}
 class Batch(BaseModel):
@@ -101,6 +102,30 @@ def labels(request: Request):
         return c.execute('''SELECT l.*, CASE l.kind WHEN 'room' THEN r.id IS NOT NULL WHEN 'computer' THEN c.id IS NOT NULL WHEN 'monitor' THEN m.id IS NOT NULL ELSE p.id IS NOT NULL END AS filled,
         COALESCE(NULLIF(r.name,''), NULLIF(c.hostname,''), NULLIF(m.model,''), NULLIF(p.model,''), '') AS title
         FROM labels l LEFT JOIN rooms r ON r.id=l.id LEFT JOIN computers c ON c.id=l.id LEFT JOIN monitors m ON m.id=l.id LEFT JOIN printers p ON p.id=l.id ORDER BY l.issued_at DESC, l.id DESC''').fetchall()
+@app.get('/api/computers/overview')
+def computer_overview(request: Request):
+    auth(request)
+    with db() as c:
+        rows=c.execute('''SELECT l.id, (c.id IS NOT NULL) AS filled, c.inventory_number,
+            c.room_id, r.building, r.floor, r.name AS room_name, c.responsible, c.condition,
+            c.hostname, c.model, c.serial_number, c.motherboard_manufacturer, c.motherboard_model,
+            c.motherboard_serial_number, c.processors_model, c.processors_cores,
+            c.processors_max_speed_mhz, c.memory_total_bytes, c.operating_system_name,
+            c.operating_system_version, c.operating_system_architecture, c.default_printer_id,
+            p.model AS printer_model
+            FROM labels l LEFT JOIN computers c ON c.id=l.id
+            LEFT JOIN rooms r ON r.id=c.room_id LEFT JOIN printers p ON p.id=c.default_printer_id
+            WHERE l.kind='computer' ORDER BY l.id''').fetchall()
+        by_id={row['id']:row for row in rows}
+        for name in ('memory_modules','storage','graphics','network','monitors'):
+            for row in rows: row[name]=[]
+            fields=COMPONENTS[name]['fields']
+            query='SELECT computer_id,'+','.join('"'+field+'"' for field in fields)+' FROM computer_'+name+' ORDER BY computer_id,position'
+            for component in c.execute(query).fetchall():
+                computer_id=component.pop('computer_id')
+                if computer_id in by_id: by_id[computer_id][name].append(component)
+        return rows
+
 @app.get('/api/labels/{item_id}')
 def get(item_id: str, request: Request):
     auth(request)
@@ -145,6 +170,17 @@ def save(item_id: str, payload: Values, request: Request):
         unknown=set(data)-set(FIELDS[kind])-({'components'} if kind=='computer' else set())
         if unknown: raise HTTPException(422,'Неизвестные поля: '+', '.join(unknown))
         if kind == 'room' and (not str(data.get('building','')).strip() or not str(data.get('floor','')).strip()): raise HTTPException(422,'Заполните корпус и этаж')
+        if kind == 'printer':
+            connection=data.get('connection_type', '')
+            if connection not in ('', 'network', 'usb'): raise HTTPException(422, 'Некорректный тип подключения принтера')
+            shared=data.get('is_shared', False)
+            if not isinstance(shared, bool): raise HTTPException(422, 'Некорректный признак общего доступа')
+            if connection != 'network': data['ip_address']=''
+            if connection != 'usb': data['is_shared']=False
+            if connection != 'usb' or not shared: data['shared_computer_id']=None
+            if data.get('ip_address'):
+                try: ipaddress.IPv4Address(data['ip_address'].strip())
+                except (ValueError, AttributeError): raise HTTPException(422, 'Укажите корректный IPv4-адрес принтера')
         components=data.get('components') if kind=='computer' else None
         if components is not None:
             if not isinstance(components,dict) or set(components)!=set(COMPONENTS): raise HTTPException(422,'Некорректный список разделов компонентов')
@@ -156,8 +192,8 @@ def save(item_id: str, payload: Values, request: Request):
         values=[]
         for field in FIELDS[kind]:
             value=data.get(field)
-            if field == 'is_mfu':
-                if value is not None and not isinstance(value,bool): raise HTTPException(422,'МФУ: ожидается да или нет')
+            if field in ('is_mfu','is_shared'):
+                if value is not None and not isinstance(value,bool): raise HTTPException(422,'Ожидается да или нет: '+field)
                 value=bool(value)
             elif field.endswith('_id'): value=value or None
             else:

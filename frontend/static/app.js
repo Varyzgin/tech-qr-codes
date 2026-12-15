@@ -6,18 +6,46 @@ const groups={
   ['Учёт и размещение',[['inventory_number','Инвентарный номер'],['room_id','Кабинет','room'],['responsible','Материально ответственное лицо'],['condition','Состояние']]],
   ['Основные сведения',[['hostname','Имя компьютера'],['model','Модель компьютера (если указана)'],['serial_number','Серийный номер компьютера / корпуса (если указан)']]],['Принтер по умолчанию',[['default_printer_id','Принтер по умолчанию (необязательно)','printer']]]],
  monitor:[['Подключение и устройство',[['computer_id','Подключён к компьютеру','computer'],['manufacturer','Производитель'],['model','Модель'],['serial_number','Серийный номер']]],['Учёт',[['inventory_number','Инвентарный номер'],['responsible','Материально ответственное лицо'],['condition','Состояние'],['notes','Примечание','textarea']]]],
- printer:[['Размещение и устройство',[['room_id','Кабинет','room'],['model','Модель'],['is_mfu','МФУ','bool']]],['Учёт',[['inventory_number','Инвентарный номер'],['responsible','Материально ответственное лицо'],['condition','Состояние'],['notes','Примечание','textarea']]]]};
+ printer:[['Размещение и устройство',[['room_id','Кабинет','room'],['model','Модель'],['is_mfu','МФУ','bool']]],['Подключение',[['connection_type','Тип подключения','connection'],['ip_address','IP-адрес принтера'],['is_shared','Общий доступ','bool'],['shared_computer_id','Компьютер с общим доступом','computer']]],['Учёт',[['inventory_number','Инвентарный номер'],['responsible','Материально ответственное лицо'],['condition','Состояние'],['notes','Примечание','textarea']]]]};
 const specs=Object.fromEntries(Object.entries(groups).map(([k,sections])=>[k,sections.flatMap(([,fields])=>fields)]));
 const placeholder=/^(?:to be filled by o\.?e\.?m\.?|to be filled by manufacturer|default string|system (?:product name|manufacturer|serial number|version)|not (?:specified|available|applicable|provided|set|defined)|none|unknown|n\/?a|o\.?e\.?m\.?|[fF]{8}(?:-[fF]{4}){3}-[fF]{12})$/i;
 function clean(v){if(v===null||v===undefined)return '';const s=String(v).trim();return placeholder.test(s)?'':s}
 let labels=[], options={}, current=null, report=null, rawReport=null, componentSchema={}, componentValues={};
 async function api(url, opts={}){const r=await fetch(url,{headers:{'Content-Type':'application/json'},...opts});if(!r.ok){let msg;try{msg=(await r.json()).detail}catch{}throw Error(typeof msg==='string'?msg:`Ошибка ${r.status}`)}return r.json()}
 function error(e){$('message').textContent=e.message;window.scrollTo(0,0)}
-function navigate(page){for(const id of ['manage','computer','manual'])$(id).hidden=id!==page;$('editor').hidden=true;$('upload-area').hidden=true;current=null;report=null;rawReport=null;window.scrollTo(0,0)}
+function navigate(page){for(const id of ['manage','computer','manual','overview'])$(id).hidden=id!==page;$('editor').hidden=true;$('upload-area').hidden=true;current=null;report=null;rawReport=null;window.scrollTo(0,0);if(page==='overview')loadOverview()}
 function description(kind,x){if(kind==='room')return `${x.building}, этаж ${x.floor}${x.department?', '+x.department:''}${x.name?', '+x.name:''}`;return x.hostname||x.model||x.id}
 function fillSelect(sel,items,kind){sel.replaceChildren();let empty=new Option('— Выберите —','');sel.add(empty);for(const x of items)sel.add(new Option(`${x.id} — ${kind?description(kind,x):(names[x.kind]+(x.title?' — '+x.title:''))}`,x.id))}
-async function refresh(){[labels,options]=await Promise.all([api('/api/labels'),api('/api/options')]);fillSelect($('computer-select'),labels.filter(x=>x.kind==='computer'));fillSelect($('manual-select'),labels.filter(x=>x.kind!=='computer'));$('registry').replaceChildren();for(const x of labels){const tr=document.createElement('tr');for(const v of [x.id,names[x.kind],x.title||'—',x.filled?'Заполнено':'Требует заполнения']){let td=document.createElement('td');td.textContent=v;tr.append(td)}const td=document.createElement('td');for(const [title,fn] of [['Открыть',()=>open(x.id)],['QR',()=>showLabels([x])]]){const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=fn;td.append(b,' ')}tr.append(td);$('registry').append(tr)}}
+async function refresh(){[labels,options]=await Promise.all([api('/api/labels'),api('/api/options')]);fillSelect($('computer-select'),labels.filter(x=>x.kind==='computer'));fillSelect($('manual-select'),labels.filter(x=>x.kind!=='computer'));renderRegistry()}
+function renderRegistry(){$('registry').replaceChildren();const kind=$('registry-kind').value;for(const x of labels.filter(item=>!kind||item.kind===kind)){const tr=document.createElement('tr');for(const v of [x.id,names[x.kind],x.title||'—',x.filled?'Заполнено':'Требует заполнения']){let td=document.createElement('td');td.textContent=v;tr.append(td)}const td=document.createElement('td');for(const [title,fn] of [['Открыть',()=>open(x.id)],['QR',()=>showLabels([x])]]){const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=fn;td.append(b,' ')}tr.append(td);$('registry').append(tr)}}
+$('registry-kind').addEventListener('change',renderRegistry);
+let overviewRows=[];
+function joinParts(parts,separator=' · '){return parts.filter(x=>x!==null&&x!==undefined&&String(x).trim()).join(separator)}
+function overviewCapacity(value){const n=Number(value);return value&&Number.isFinite(n)?`${Math.round(n/1073741824)} ГиБ`:''}
+function overviewCells(c){
+ const room=joinParts([c.room_id,c.building?`корпус ${c.building}`:'',c.floor?`этаж ${c.floor}`:'',c.room_name]);
+ const board=joinParts([c.motherboard_manufacturer,c.motherboard_model,c.motherboard_serial_number]);
+ const cpu=joinParts([c.processors_model,c.processors_cores?`${c.processors_cores} ядер`:'',c.processors_max_speed_mhz?`${Number(c.processors_max_speed_mhz)/1000} ГГц`:'']);
+ const ram=joinParts([overviewCapacity(c.memory_total_bytes),...c.memory_modules.map(x=>joinParts([x.slot,overviewCapacity(x.capacity_bytes),x.smbios_type,x.rated_speed_mts?`${x.rated_speed_mts} MT/s`:'']))], '\n');
+ const disks=c.storage.map(x=>joinParts([x.model,overviewCapacity(x.capacity_bytes),x.interface,x.media_type,x.power_on_hours?`${x.power_on_hours} ч`:'',x.health])).join('\n');
+ const gpu=c.graphics.map(x=>joinParts([x.model,x.gpu_type])).join('\n');
+ const os=joinParts([c.operating_system_name,c.operating_system_version,c.operating_system_architecture]);
+ const net=c.network.map(x=>joinParts([x.name,x.connection_type,x.status,x.address,x.subnet_mask,x.mac_address])).join('\n');
+ const monitors=c.monitors.map(x=>joinParts([x.manufacturer,x.model,x.serial_number])).join('\n');
+ return [c.id,c.filled?'Заполнено':'Требует заполнения',c.inventory_number,room,c.responsible,c.condition,c.hostname,c.model,c.serial_number,board,cpu,ram,disks,gpu,os,net,monitors,joinParts([c.default_printer_id,c.printer_model])].map(x=>x||'');
+}
+function renderOverview(){
+ const target=$('overview-rows');target.replaceChildren();const search=$('overview-search').value.trim().toLocaleLowerCase();let count=0;
+ for(const c of overviewRows){const values=overviewCells(c);if(search&&!values.join(' ').toLocaleLowerCase().includes(search))continue;count++;const tr=document.createElement('tr');for(const value of values){const td=document.createElement('td');td.textContent=value||'—';tr.append(td)}const td=document.createElement('td');const button=document.createElement('button');button.type='button';button.textContent='Открыть';button.onclick=()=>open(c.id);td.append(button);tr.append(td);target.append(tr)}
+ $('overview-count').textContent=`Показано: ${count} из ${overviewRows.length}`;
+}
+async function loadOverview(){try{overviewRows=await api('/api/computers/overview');renderOverview()}catch(e){error(e)}}
+$('overview-search').addEventListener('input',renderOverview);
 function showLabels(items){$('labels').replaceChildren();const short={room:'Помещ.',computer:'Комп.',monitor:'Монит.',printer:'Принт.'};for(const x of items){const d=document.createElement('div');d.className='label';const q=document.createElement('div');q.className='qr';d.append(q);new QRCode(q,{text:x.id,width:256,height:256,correctLevel:QRCode.CorrectLevel.M});const t=document.createElement('div');t.className='labeltext';const kind=document.createElement('div');kind.className='kind';kind.textContent=short[x.kind];const number=document.createElement('div');number.className='number';number.textContent=x.id;t.append(kind,number);d.append(t);$('labels').append(d)}}
+function updateEmptyField(input){if(!input.matches('input:not([type=checkbox]), select, textarea'))return;input.classList.toggle('empty-field',!input.value.trim())}
+function highlightEmptyFields(root){root.querySelectorAll('input:not([type=checkbox]), select, textarea').forEach(updateEmptyField)}
+$('fields').addEventListener('input',e=>updateEmptyField(e.target));
+$('fields').addEventListener('change',e=>updateEmptyField(e.target));
 function blankRow(spec){return Object.fromEntries(Object.keys(spec.fields).map(k=>[k,'']))}
 function formValues(){const result={};for(const [key,,type] of specs[current.kind]){const e=$('f-'+key);result[key]=type==='bool'?e.checked:e.value}if(current.kind==='computer')result.components=componentValues;return result}
 function missing(){if(current.kind!=='computer')return;const fields=[['room_id','кабинет'],['responsible','ответственное лицо'],['condition','состояние'],['hostname','имя компьютера'],['model','модель'],['serial_number','серийный номер']];const missing=fields.filter(([key])=>!$('f-'+key).value.trim());$('hint').textContent=missing.length?'Проверьте и при наличии заполните: '+missing.map(x=>x[1]).join(', ')+'.':'Проверьте собранные сведения и дополнительные разделы.'}
@@ -27,13 +55,16 @@ function draw(data={}){
   if(current.kind==='computer' && sectionTitle==='Принтер по умолчанию') continue;
   const section=document.createElement('div');section.className='form-section section-layout';const legend=document.createElement('h3');legend.textContent=sectionTitle;section.append(legend);const grid=document.createElement('div');grid.className='field-grid';
   for(const [key,title,type] of fields){const label=document.createElement('label');label.textContent=title;let input;
-   if(['room','computer','printer'].includes(type)){input=document.createElement('select');fillSelect(input,options[type]||[],type)}
+   if(type==='connection'){input=document.createElement('select');for(const [value,title] of [['','— Не указано —'],['network','По сети'],['usb','USB']])input.add(new Option(title,value))}
+   else if(['room','computer','printer'].includes(type)){input=document.createElement('select');fillSelect(input,options[type]||[],type)}
    else{input=document.createElement(type==='textarea'?'textarea':'input');if(type==='bool')input.type='checkbox';else if(type!=='textarea'){const list=document.createElement('datalist');list.id='suggest-'+key;const vals=new Set((options[current.kind]||[]).map(x=>x[key]).filter(v=>typeof v==='string'&&clean(v)));for(const value of vals)list.append(new Option(value));input.setAttribute('list',list.id);label.append(list)}}
-   input.id='f-'+key;if(type==='bool')input.checked=!!data[key];else input.value=clean(data[key]);if(current.kind==='room'&&['building','floor'].includes(key))input.required=true;
+   input.id='f-'+key;label.dataset.field=key;if(type==='bool')input.checked=!!data[key];else input.value=clean(data[key]);if(current.kind==='room'&&['building','floor'].includes(key))input.required=true;
    input.addEventListener('input',missing);input.addEventListener('change',missing);label.append(input);grid.append(label)
   }section.append(grid);$('fields').append(section)
  }
  if(current.kind==='computer'){renderComponents();const printerSection=document.createElement('div');printerSection.className='form-section section-layout';const printerTitle=document.createElement('h3');printerTitle.textContent='Принтер';printerSection.append(printerTitle);const printer=document.createElement('label');printer.textContent='Принтер по умолчанию (необязательно)';const select=document.createElement('select');select.id='f-default_printer_id';fillSelect(select,options.printer||[],'printer');select.value=data.default_printer_id||'';printer.append(select);const printerGrid=document.createElement('div');printerGrid.className='field-grid';printerGrid.append(printer);printerSection.append(printerGrid);$('fields').append(printerSection);missing();}else $('hint').textContent='Поля со звёздочкой обязательны. Подсказки берутся из существующих карточек.'
+ if(current.kind==='printer'){const updateConnection=()=>{const type=$('f-connection_type').value;const shared=$('f-is_shared').checked;for(const [key,visible] of [['ip_address',type==='network'],['is_shared',type==='usb'],['shared_computer_id',type==='usb'&&shared]]){const label=$('fields').querySelector(`[data-field="${key}"]`);label.hidden=!visible}};$('f-connection_type').addEventListener('change',updateConnection);$('f-is_shared').addEventListener('change',updateConnection);updateConnection()}
+ highlightEmptyFields($('fields'));
 }
 // Values stay in bytes until the user actually edits a capacity field.
 function bytesToGb(value){if(value==='')return '';const n=Number(value);return Number.isFinite(n)&&n>=0?String(Math.round(n/1073741824*1000)/1000):value}
@@ -66,6 +97,7 @@ function renderComponents(){
      if(kind==='chassis_types'&&key==='type_code'){const hint=document.createElement('small');const update=()=>{hint.textContent=chassisNames[Number(input.value)]||'Неизвестный или нестандартный тип'};input.addEventListener('input',update);update();label.append(hint)}grid.append(label)}box.append(grid);
     if(!spec.single&&kind!=='processors'){const remove=document.createElement('button');remove.type='button';remove.textContent='Удалить запись';remove.onclick=()=>{componentValues[kind].splice(index,1);displayRows()};box.append(remove)}rows.append(box)
    });
+   highlightEmptyFields(rows);
   }
   displayRows();if(!spec.single&&kind!=='processors'){const add=document.createElement('button');add.type='button';add.textContent='Добавить запись';add.onclick=()=>{componentValues[kind].push(blankRow(spec));displayRows()};content.append(add)}if(kind==='memory'){ramContent=content;$('fields').append(group)}else if(kind==='memory_modules'&&ramContent){group.className='ram-modules';summary.textContent='Модули';ramContent.append(group)}else $('fields').append(group)
  }

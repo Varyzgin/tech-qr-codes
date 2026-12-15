@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS rooms (
 CREATE TABLE IF NOT EXISTS printers (
  id text PRIMARY KEY REFERENCES labels(id),
  room_id text REFERENCES rooms(id), model text NOT NULL DEFAULT '', is_mfu boolean NOT NULL DEFAULT false,
+ connection_type text NOT NULL DEFAULT '', ip_address text NOT NULL DEFAULT '', is_shared boolean NOT NULL DEFAULT false, shared_computer_id text,
  inventory_number text NOT NULL DEFAULT '', responsible text NOT NULL DEFAULT '', condition text NOT NULL DEFAULT '', notes text NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS computers (
@@ -94,3 +95,13 @@ CREATE TABLE IF NOT EXISTS computer_network (
  "status" text NOT NULL DEFAULT '',
  PRIMARY KEY(computer_id, position)
 );
+
+ALTER TABLE printers ADD COLUMN IF NOT EXISTS connection_type text NOT NULL DEFAULT '';
+ALTER TABLE printers ADD COLUMN IF NOT EXISTS ip_address text NOT NULL DEFAULT '';
+ALTER TABLE printers ADD COLUMN IF NOT EXISTS is_shared boolean NOT NULL DEFAULT false;
+ALTER TABLE printers ADD COLUMN IF NOT EXISTS shared_computer_id text;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'printers_shared_computer_id_fkey' AND conrelid = 'printers'::regclass) THEN
+  ALTER TABLE printers ADD CONSTRAINT printers_shared_computer_id_fkey FOREIGN KEY (shared_computer_id) REFERENCES computers(id);
+ END IF;
+END $$;
