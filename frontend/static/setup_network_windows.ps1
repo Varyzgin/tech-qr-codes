@@ -4,14 +4,12 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 Get-NetAdapter | Format-Table -Property Name, Status, InterfaceDescription
 $iface = Read-Host 'Имя сетевого интерфейса'
 $adapter = Get-NetAdapter -Name $iface -ErrorAction Stop
-$ip = Read-Host 'Назначенный IP-адрес (192.168.220.x)'
-$parsed = $null
-if (-not [System.Net.IPAddress]::TryParse($ip, [ref]$parsed) -or $ip -notmatch '^192\.168\.220\.([0-9]{1,3})$' -or [int]$Matches[1] -lt 1 -or [int]$Matches[1] -gt 254) { throw 'Некорректный IP-адрес.' }
 $index = $adapter.ifIndex
-Set-NetIPInterface -InterfaceIndex $index -AddressFamily IPv4 -Dhcp Disabled
-Get-NetIPAddress -InterfaceIndex $index -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false
-Get-NetRoute -InterfaceIndex $index -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in @('0.0.0.0/0', '172.16.0.0/16') } | Remove-NetRoute -Confirm:$false
-New-NetIPAddress -InterfaceIndex $index -IPAddress $ip -PrefixLength 16 -DefaultGateway '192.168.220.252' | Out-Null
-Set-DnsClientServerAddress -InterfaceIndex $index -ServerAddresses '192.168.1.2'
+# Сохраняем текущие DNS-серверы и добавляем сервер для ЭЦП.
+$dns = @((Get-DnsClientServerAddress -InterfaceIndex $index -AddressFamily IPv4).ServerAddresses)
+if ($dns -notcontains '192.168.1.2') { $dns += '192.168.1.2' }
+Set-DnsClientServerAddress -InterfaceIndex $index -ServerAddresses $dns
+# Заменяем только маршрут к сети ЭЦП; IP-адрес и основной шлюз не меняем.
+Get-NetRoute -InterfaceIndex $index -AddressFamily IPv4 -DestinationPrefix '172.16.0.0/16' -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false
 New-NetRoute -InterfaceIndex $index -DestinationPrefix '172.16.0.0/16' -NextHop '192.168.220.1' -PolicyStore PersistentStore | Out-Null
 Write-Host 'Настройки применены.'
